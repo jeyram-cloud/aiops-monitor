@@ -73,6 +73,10 @@ On a remote Linux server, forward port 9000 over SSH if you're not on the host:
 ssh -L 9000:localhost:9000 user@server
 ```
 
+> **Need to install Docker + build the image from source first?**
+> See [`INSTALL-LINUX.md`](INSTALL-LINUX.md) for the full 7-step walkthrough
+> (install Docker → start daemon → build from source → run → verify → open in browser).
+
 ---
 
 ## docker compose

@@ -1,5 +1,9 @@
 # AI-Ops Monitor — Linux RPM Install
 
+> **Prefer Docker?** See [`docker-build/INSTALL-LINUX.md`](docker-build/INSTALL-LINUX.md)
+> for the full 7-step walkthrough (install Docker → build image → run container → verify → open).
+> The RPM route below is for native installs on RHEL-family distros.
+
 ## Quick install (RHEL/CentOS/Rocky/AlmaLinux 8 or 9)
 
 ```bash

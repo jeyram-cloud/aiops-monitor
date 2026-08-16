@@ -57,6 +57,11 @@ docker buildx build \
 
 Build takes 3-8 minutes. Verified multi-arch: pulling per-platform works.
 
+> **Installing Docker from scratch + building the image on a fresh Linux box?**
+> See [`docker-build/INSTALL-LINUX.md`](docker-build/INSTALL-LINUX.md) for the
+> full 7-step walkthrough (install Docker → start daemon → build → run → verify
+> → open in browser). Tested on AlmaLinux 9.7 aarch64.
+
 ---
 
 ## Install the RPM (alternative to Docker)
