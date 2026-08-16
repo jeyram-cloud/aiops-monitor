@@ -34,11 +34,7 @@ docker ps
 ## Step 4 — Get the build source, then build
 
 ```bash
-cd ~
-
-# transfer /Users/jey/aiops-monitor-source-1.0.0.tar.gz (3 MB) onto the box first
-tar xzf aiops-monitor-source-1.0.0.tar.gz
-cd docker-build
+cd /root/aiops-monitor/docker-build
 find . -name Dockerfile        # verify the file exists
 
 # aarch64 (this VM):
