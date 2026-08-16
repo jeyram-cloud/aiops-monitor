@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Backup &amp; Recovery</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/chatbot.css" />
+  <style>
+    .tool-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+                 gap: 0.6rem; margin: 0.6rem 0 1rem 0; }
+    .tool-pill { display: flex; align-items: center; justify-content: space-between;
+                 background: #0f172a; border: 1px solid #334155; border-radius: 6px;
+                 padding: 0.5rem 0.7rem; font-size: 0.84rem; }
+    .tool-pill .name { font-weight: 700; color: #cbd5e1; font-family: var(--mono, monospace); }
+    .tool-pill .ver  { color: #94a3b8; font-size: 0.78rem; }
+    .tool-pill.ok   { border-color: #14532d; }
+    .tool-pill.ok .name::before { content: "✅ "; }
+    .tool-pill.miss { border-color: #7f1d1d; }
+    .tool-pill.miss .name::before { content: "❌ "; }
+
+    .backup-tabs { display: flex; gap: 0.3rem; flex-wrap: wrap; margin-bottom: 0.6rem; }
+    .backup-tab  { background: #0f172a; color: #cbd5e1; border: 1px solid #334155;
+                   border-radius: 4px; padding: 0.3rem 0.8rem; cursor: pointer;
+                   font-size: 0.82rem; }
+    .backup-tab.active { background: #134e4a; color: #2dd4bf; border-color: #2dd4bf; }
+    .backup-panel { display: none; }
+    .backup-panel.active { display: block; }
+
+    .form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem 0.8rem; }
+    .form-grid label { display: flex; flex-direction: column; font-size: 0.78rem; color: #94a3b8; }
+    .form-grid input, .form-grid select, .form-grid textarea {
+      background: var(--bg); color: var(--text); border: 1px solid var(--border);
+      border-radius: 4px; padding: 0.25rem 0.4rem; font-size: 0.84rem; margin-top: 0.2rem;
+    }
+    .form-grid .full { grid-column: 1 / -1; }
+    .form-grid .row-actions { grid-column: 1 / -1; display: flex; gap: 0.4rem; align-items: center; }
+    .form-grid textarea { min-height: 3.2rem; font-family: var(--mono, monospace); }
+
+    .result { background: #0b0f17; border: 1px solid #1e293b; border-radius: 6px;
+              padding: 0.7rem 0.9rem; margin-top: 0.6rem; font-family: var(--mono, monospace);
+              font-size: 0.78rem; color: #d4d4d8; white-space: pre-wrap;
+              word-break: break-word; max-height: 360px; overflow: auto; }
+    .result.ok   { border-color: #2dd4bf; }
+    .result.err  { border-color: #fca5a5; color: #fee2e2; }
+    .result-meta { color: #94a3b8; font-size: 0.74rem; margin-top: 0.3rem;
+                   font-family: var(--mono, monospace); }
+
+    .warn { background: #7f1d1d; color: #fee2e2; padding: 0.4rem 0.6rem; border-radius: 4px;
+            font-size: 0.82rem; margin: 0.4rem 0; }
+    .info { background: #1e3a8a; color: #dbeafe; padding: 0.4rem 0.6rem; border-radius: 4px;
+            font-size: 0.82rem; margin: 0.4rem 0; }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>💾 Backup &amp; Recovery</h1>
+    <h2>Navigation</h2>
+    <a class="navlink" href="/">← Back to VM Monitor</a>
+    <h2>Cluster monitors</h2>
+    <a class="navlink" href="/">🖥️ VM Monitor</a>
+    <a class="navlink" href="/postgres.html">🐘 PostgreSQL Manager</a>
+    <a class="navlink" href="/top-activities.html">🔥 Top Activities</a>
+    <a class="navlink" href="/exec-analyzer.html">🎯 SQL Tuning Advisor</a>
+    <a class="navlink" href="/backup.html" style="background:#134e4a;color:#2dd4bf;border-color:#2dd4bf">💾 Backup &amp; Recovery</a>
+    <a class="navlink" href="/backup-reports.html">📊 Backup Reports</a>
+    <a class="navlink" href="/pg-reports.html">📊 PG Reports</a>
+
+    <h2>Target Host</h2>
+    <div class="host-picker">
+      <select id="host-select"><option>loading…</option></select>
+    </div>
+    <div id="leader-sub" class="hint" style="color:#94a3b8;font-size:0.75rem;margin-top:0.2rem">Patroni leader: …</div>
+
+    <h2>Database</h2>
+    <label class="kv">DB:&nbsp;
+      <input type="text" id="dbname" value="postgres" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:0.2rem 0.4rem;width:9rem"/>
+    </label>
+
+    <h2>Tools on host</h2>
+    <div id="tool-grid" class="tool-grid"><div class="hint">loading…</div></div>
+    <button id="refresh-tools" style="font-size:0.78rem;padding:0.25rem 0.6rem">🔄 Refresh</button>
+  </aside>
+
+  <main>
+    <header>
+      <h1>💾 Backup &amp; Recovery</h1>
+      <p class="subtitle">Drive <code>pg_basebackup</code>, <code>pg_dump</code>, <code>pg_restore</code> and <code>barman</code> across the cluster. Pick a host and tool below.</p>
+    </header>
+
+    <section class="card">
+      <div class="card-title">Available backups on this host</div>
+      <div class="card-body">
+        <div class="row" style="display:flex; gap:0.4rem; align-items:center">
+          <label class="kv">Path:&nbsp;
+            <input type="text" id="inv-path" value="/var/lib/pgsql/backups" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:0.2rem 0.4rem;width:18rem"/>
+          </label>
+          <button id="inv-reload">📂 Reload</button>
+        </div>
+        <div id="inv-result" class="result" style="margin-top:0.5rem">—</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Run a backup</div>
+      <div class="card-body">
+        <div class="backup-tabs">
+          <div class="backup-tab active" data-tool="pg_basebackup">📦 pg_basebackup</div>
+          <div class="backup-tab" data-tool="pg_dump">💾 pg_dump</div>
+          <div class="backup-tab" data-tool="pg_restore">⤓️ pg_restore</div>
+          <div class="backup-tab" data-tool="barman">🛡️ barman</div>
+        </div>
+
+        <!-- pg_basebackup -->
+        <div class="backup-panel active" data-tool="pg_basebackup">
+          <div class="info">Cluster-level physical backup. Always runs as the <code>postgres</code> OS user on the selected host. Output lands in the <em>target</em> directory on the remote node.</div>
+          <div class="form-grid">
+            <label>Label
+              <input type="text" id="bb-label" value="dashboard_basebackup"/>
+            </label>
+            <label>Target directory (remote)
+              <input type="text" id="bb-target" placeholder="/var/lib/pgsql/backups/basebackup_<timestamp>"/>
+            </label>
+            <label>WAL method
+              <select id="bb-wal">
+                <option value="stream">stream (default, requires replication slot)</option>
+                <option value="fetch">fetch</option>
+                <option value="none">none</option>
+              </select>
+            </label>
+            <label>Checkpoint
+              <select id="bb-checkpoint">
+                <option value="fast">fast</option>
+                <option value="spread">spread</option>
+              </select>
+            </label>
+            <label>Compress (-z)
+              <select id="bb-compress">
+                <option value="0">No (recommended for plain-dir)</option>
+                <option value="1">Yes (only valid with .tar target)</option>
+              </select>
+            </label>
+            <label>Max rate (MB/s, 0 = none)
+              <input type="number" id="bb-rate" value="0" min="0"/>
+            </label>
+            <label>Show progress (-P)
+              <select id="bb-progress">
+                <option value="0">No</option>
+                <option value="1">Yes</option>
+              </select>
+            </label>
+            <div class="row-actions">
+              <button id="bb-run" data-action="pg_basebackup">▶ Run pg_basebackup</button>
+              <span id="bb-status" class="hint" style="color:#94a3b8"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- pg_dump -->
+        <div class="backup-panel" data-tool="pg_dump">
+          <div class="form-grid">
+            <label>DB
+              <input type="text" id="pd-db" value="postgres"/>
+            </label>
+            <label>Format
+              <select id="pd-format">
+                <option value="custom">custom (-Fc, recommended)</option>
+                <option value="plain">plain (-Fp, plain SQL)</option>
+                <option value="directory">directory (-Fd, parallel)</option>
+                <option value="tar">tar (-Ft)</option>
+              </select>
+            </label>
+            <label>Schema(s) — comma separated
+              <input type="text" id="pd-schemas" placeholder="public,company"/>
+            </label>
+            <label>Table(s) — schema.table comma separated
+              <input type="text" id="pd-tables" placeholder="public.customers,public.departments"/>
+            </label>
+            <label>Exclude schema(s)
+              <input type="text" id="pd-ex-schemas" placeholder="pg_catalog,information_schema"/>
+            </label>
+            <label>Exclude table(s)
+              <input type="text" id="pd-ex-tables" placeholder="public.tmp_*"/>
+            </label>
+            <label>Output file / dir (remote)
+              <input type="text" id="pd-out" placeholder="/var/lib/pgsql/backups/pgdump_<db>_<ts>.dump"/>
+            </label>
+            <label>Compression (0-9)
+              <input type="number" id="pd-compress" value="6" min="0" max="9"/>
+            </label>
+            <label>Parallel jobs (directory format)
+              <input type="number" id="pd-jobs" value="0" min="0"/>
+            </label>
+            <label><span>Data only</span>
+              <select id="pd-data"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>Schema only</span>
+              <select id="pd-schemaflag"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>No owner</span>
+              <select id="pd-noowner"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>No privileges</span>
+              <select id="pd-nopriv"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>Include CREATE DATABASE</span>
+              <select id="pd-create"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>DROP objects before CREATE</span>
+              <select id="pd-clean"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <div class="row-actions">
+              <button id="pd-run" data-action="pg_dump">▶ Run pg_dump</button>
+              <span id="pd-status" class="hint" style="color:#94a3b8"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- pg_restore -->
+        <div class="backup-panel" data-tool="pg_restore">
+          <div class="form-grid">
+            <label>Input file (remote path)
+              <input type="text" id="pr-in" placeholder="/var/lib/pgsql/backups/pgdump_*.dump"/>
+            </label>
+            <label>Target database
+              <input type="text" id="pr-db" placeholder="(blank = use dump's own db)"/>
+            </label>
+            <label>Format
+              <select id="pr-format">
+                <option value="auto">auto (use pg_restore default)</option>
+                <option value="custom">custom</option>
+                <option value="plain">plain</option>
+                <option value="directory">directory</option>
+                <option value="tar">tar</option>
+              </select>
+            </label>
+            <label>Parallel jobs
+              <input type="number" id="pr-jobs" value="0" min="0"/>
+            </label>
+            <label><span>List only (--list, safe)</span>
+              <select id="pr-list"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>--clean (DROP first)</span>
+              <select id="pr-clean"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>--create (create the DB)</span>
+              <select id="pr-create"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>--no-owner</span>
+              <select id="pr-noowner"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>--no-privileges</span>
+              <select id="pr-nopriv"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>--data-only</span>
+              <select id="pr-data"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <label><span>--schema-only</span>
+              <select id="pr-schemaflag"><option value="0">No</option><option value="1">Yes</option></select>
+            </label>
+            <div class="row-actions">
+              <button id="pr-run" data-action="pg_restore">▶ Run pg_restore</button>
+              <span id="pr-status" class="hint" style="color:#94a3b8"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- barman -->
+        <div class="backup-panel" data-tool="barman">
+          <div class="warn" id="barman-warn" style="display:none">
+            Barman is not installed on the selected host. Install with
+            <code>sudo dnf install barman</code> on the Barman coordinator host, then refresh tools.
+          </div>
+          <div class="form-grid">
+            <label>Action
+              <select id="b-action">
+                <option value="list-server">list-server</option>
+                <option value="check">check &lt;server&gt;</option>
+                <option value="status">status &lt;server&gt;</option>
+                <option value="backup">backup &lt;server&gt; (start a backup)</option>
+                <option value="list-backup">list-backup &lt;server&gt;</option>
+                <option value="show-backup">show-backup &lt;server&gt; &lt;id&gt;</option>
+                <option value="delete">delete &lt;server&gt; &lt;id&gt;</option>
+              </select>
+            </label>
+            <label>Barman server name
+              <input type="text" id="b-server" value="pgcluster" placeholder="e.g. pgcluster"/>
+            </label>
+            <label>Backup ID (for show-backup / delete)
+              <input type="text" id="b-bk" placeholder="20261215T030000"/>
+            </label>
+            <div class="row-actions">
+              <button id="b-run" data-action="barman">▶ Run barman</button>
+              <span id="b-status" class="hint" style="color:#94a3b8"></span>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Last result</div>
+      <div class="card-body">
+        <div id="last-meta" class="result-meta">—</div>
+        <div id="last-result" class="result">Run a backup to see output here.</div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    /* ---------------- host picker (leader-aware, mirrors exec-analyzer) ----- */
+    let _leader = null;
+    async function loadHosts() {
+      const sel = document.getElementById('host-select');
+      const sub = document.getElementById('leader-sub');
+      try {
+        const r = await fetch('/api/pg/hosts');
+        const data = await r.json();
+        const hosts = Array.isArray(data) ? data : (data.hosts || []);
+        let leader = null;
+        try {
+          const lr = await fetch('/api/pg/leader');
+          if (lr.ok) { leader = (await lr.json()); }
+        } catch (e) { /* ignore */ }
+        _leader = leader;
+        sel.innerHTML = '';
+        hosts.forEach((h) => {
+          const opt = document.createElement('option');
+          opt.value = h.name;
+          opt.textContent = h.name + ' (' + h.host + ')'
+            + (leader && leader.name === h.name ? '  ⭐ leader' : '');
+          sel.appendChild(opt);
+        });
+        if (leader) {
+          sel.value = leader.name;
+          sub.textContent = 'Patroni leader: ' + leader.name + ' (' + leader.host + ')';
+        } else {
+          sub.textContent = 'Patroni leader: (unknown)';
+        }
+      } catch (e) {
+        sub.textContent = 'Could not load hosts: ' + e.message;
+      }
+      loadTools();
+      loadInventory();
+    }
+
+    function currentHost() {
+      return document.getElementById('host-select').value || 'pgnode1';
+    }
+
+    /* ---------------- tool detection --------------------------------------- */
+    async function loadTools() {
+      const grid = document.getElementById('tool-grid');
+      const warn = document.getElementById('barman-warn');
+      grid.innerHTML = '<div class="hint">scanning…</div>';
+      try {
+        const r = await fetch('/api/pg/backup/tools?host=' + encodeURIComponent(currentHost()));
+        const d = await r.json();
+        grid.innerHTML = '';
+        const wanted = ['pg_basebackup', 'pg_dump', 'pg_restore', 'barman'];
+        for (const name of wanted) {
+          const t = d.tools[name] || {installed: false};
+          const div = document.createElement('div');
+          div.className = 'tool-pill ' + (t.installed ? 'ok' : 'miss');
+          div.innerHTML = '<span class="name">' + name + '</span>'
+                        + '<span class="ver">' + (t.installed ? t.version : 'not installed') + '</span>';
+          grid.appendChild(div);
+        }
+        warn.style.display = (d.tools.barman && d.tools.barman.installed) ? 'none' : 'block';
+      } catch (e) {
+        grid.innerHTML = '<div class="hint">tool scan failed: ' + e.message + '</div>';
+      }
+    }
+
+    /* ---------------- inventory -------------------------------------------- */
+    async function loadInventory() {
+      const out = document.getElementById('inv-result');
+      const path = document.getElementById('inv-path').value || '/var/lib/pgsql/backups';
+      out.textContent = 'scanning ' + path + ' …';
+      try {
+        const r = await fetch('/api/pg/backup/inventory?host=' + encodeURIComponent(currentHost())
+                              + '&path=' + encodeURIComponent(path));
+        const d = await r.json();
+        out.textContent = (d.stdout || '(empty)').trim() || '(no files)';
+      } catch (e) {
+        out.textContent = 'scan failed: ' + e.message;
+      }
+    }
+
+    /* ---------------- tabs ------------------------------------------------- */
+    document.querySelectorAll('.backup-tab').forEach((tab) => {
+      tab.addEventListener('click', () => {
+        document.querySelectorAll('.backup-tab').forEach(t => t.classList.remove('active'));
+        document.querySelectorAll('.backup-panel').forEach(p => p.classList.remove('active'));
+        tab.classList.add('active');
+        const t = tab.dataset.tool;
+        document.querySelector('.backup-panel[data-tool="' + t + '"]').classList.add('active');
+      });
+    });
+
+    /* ---------------- generic run helper ---------------------------------- */
+    function showResult(panel, body) {
+      const meta = document.getElementById('last-meta');
+      const out = document.getElementById('last-result');
+      const ts = new Date().toLocaleTimeString();
+      const okBadge = body.ok ? '✅ OK' : ('❌ exit=' + body.exit_code);
+      const parts = [
+        ts,
+        body.tool,
+        'host=' + (body.host || currentHost()),
+        okBadge,
+      ];
+      if (body.target)        parts.push('target=' + body.target);
+      if (body.compress_requested && !body.compressed) {
+        parts.push('⚠️ -z dropped (plain-dir mode; use .tar target)');
+      } else if (body.compressed) {
+        parts.push('compressed');
+      }
+      // The basebackup "target" is now always a tar directory (-Ft) so
+      // -z is always legal.  Show a small note when we forced the
+      // tar-suffix so the user understands why the path looks different.
+      if (body.tool === 'pg_basebackup' && body.tar_forced) {
+        parts.push('ℹ️ tar-mode auto-applied');
+      }
+      if (body.input_path)    parts.push('input=' + body.input_path);
+      if (body.target_db)     parts.push('db=' + body.target_db);
+      if (body.format)        parts.push('format=' + body.format);
+      if (body.action)        parts.push('action=' + body.action);
+      if (body.server_name)   parts.push('server=' + body.server_name);
+      meta.textContent = parts.join('  ·  ');
+      out.classList.remove('ok', 'err');
+      out.classList.add(body.ok ? 'ok' : 'err');
+      // Build readable output
+      const sections = [];
+      if (body.command) sections.push('$ ' + body.command);
+      if (body.stdout)  sections.push('--- stdout ---\n' + body.stdout);
+      if (body.stderr)  sections.push('--- stderr ---\n' + body.stderr);
+      out.textContent = sections.join('\n\n') || '(no output)';
+      // Scroll into view
+      out.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+    }
+
+    async function postJson(url, body) {
+      const r = await fetch(url, {
+        method: 'POST',
+        headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify(body),
+      });
+      const txt = await r.text();
+      try { return JSON.parse(txt); }
+      catch (e) {
+        return {ok: false, exit_code: r.status, stderr: txt || r.statusText,
+                error: 'Non-JSON response from ' + url};
+      }
+    }
+
+    /* ---------------- pg_basebackup --------------------------------------- */
+    document.getElementById('bb-run').addEventListener('click', async () => {
+      const btn = document.getElementById('bb-run');
+      const stat = document.getElementById('bb-status');
+      btn.disabled = true;
+      stat.textContent = 'running…';
+      const body = {
+        host: currentHost(),
+        label: document.getElementById('bb-label').value || 'dashboard_basebackup',
+        target: document.getElementById('bb-target').value || '',
+        wal_method: document.getElementById('bb-wal').value,
+        checkpoint: document.getElementById('bb-checkpoint').value,
+        compress: document.getElementById('bb-compress').value === '1',
+        rate_mbps: parseInt(document.getElementById('bb-rate').value || '0', 10),
+        progress: document.getElementById('bb-progress').value === '1',
+      };
+      try {
+        const res = await postJson('/api/pg/backup/basebackup', body);
+        showResult('pg_basebackup', res);
+        stat.textContent = res.ok ? '✅ done' : ('❌ exit=' + res.exit_code);
+        loadInventory();
+      } catch (e) {
+        stat.textContent = 'error: ' + e.message;
+      } finally { btn.disabled = false; }
+    });
+
+    /* ---------------- pg_dump --------------------------------------------- */
+    function splitList(s) {
+      return (s || '').split(',').map(x => x.trim()).filter(Boolean);
+    }
+    document.getElementById('pd-run').addEventListener('click', async () => {
+      const btn = document.getElementById('pd-run');
+      const stat = document.getElementById('pd-status');
+      btn.disabled = true;
+      stat.textContent = 'running…';
+      const body = {
+        host: currentHost(),
+        dbname: document.getElementById('pd-db').value || 'postgres',
+        format: document.getElementById('pd-format').value,
+        schemas: splitList(document.getElementById('pd-schemas').value),
+        tables: splitList(document.getElementById('pd-tables').value),
+        exclude_schemas: splitList(document.getElementById('pd-ex-schemas').value),
+        exclude_tables: splitList(document.getElementById('pd-ex-tables').value),
+        output_file: document.getElementById('pd-out').value || '',
+        compress: parseInt(document.getElementById('pd-compress').value || '0', 10),
+        jobs: parseInt(document.getElementById('pd-jobs').value || '0', 10),
+        data_only: document.getElementById('pd-data').value === '1',
+        schema_only: document.getElementById('pd-schemaflag').value === '1',
+        no_owner: document.getElementById('pd-noowner').value === '1',
+        no_privileges: document.getElementById('pd-nopriv').value === '1',
+        create: document.getElementById('pd-create').value === '1',
+        clean: document.getElementById('pd-clean').value === '1',
+      };
+      try {
+        const res = await postJson('/api/pg/backup/dump', body);
+        showResult('pg_dump', res);
+        stat.textContent = res.ok ? '✅ done' : ('❌ exit=' + res.exit_code);
+        loadInventory();
+      } catch (e) {
+        stat.textContent = 'error: ' + e.message;
+      } finally { btn.disabled = false; }
+    });
+
+    /* ---------------- pg_restore ------------------------------------------ */
+    document.getElementById('pr-run').addEventListener('click', async () => {
+      const btn = document.getElementById('pr-run');
+      const stat = document.getElementById('pr-status');
+      btn.disabled = true;
+      stat.textContent = 'running…';
+      const body = {
+        host: currentHost(),
+        input_path: document.getElementById('pr-in').value.trim(),
+        target_db: document.getElementById('pr-db').value.trim(),
+        format: document.getElementById('pr-format').value,
+        jobs: parseInt(document.getElementById('pr-jobs').value || '0', 10),
+        list_only: document.getElementById('pr-list').value === '1',
+        clean: document.getElementById('pr-clean').value === '1',
+        create: document.getElementById('pr-create').value === '1',
+        no_owner: document.getElementById('pr-noowner').value === '1',
+        no_privileges: document.getElementById('pr-nopriv').value === '1',
+        data_only: document.getElementById('pr-data').value === '1',
+        schema_only: document.getElementById('pr-schemaflag').value === '1',
+      };
+      if (!body.input_path) { stat.textContent = '❌ input file required'; btn.disabled = false; return; }
+      try {
+        const res = await postJson('/api/pg/backup/restore', body);
+        showResult('pg_restore', res);
+        stat.textContent = res.ok ? '✅ done' : ('❌ exit=' + res.exit_code);
+      } catch (e) {
+        stat.textContent = 'error: ' + e.message;
+      } finally { btn.disabled = false; }
+    });
+
+    /* ---------------- barman ---------------------------------------------- */
+    document.getElementById('b-run').addEventListener('click', async () => {
+      const btn = document.getElementById('b-run');
+      const stat = document.getElementById('b-status');
+      btn.disabled = true;
+      stat.textContent = 'running…';
+      const body = {
+        host: currentHost(),
+        action: document.getElementById('b-action').value,
+        server_name: document.getElementById('b-server').value.trim(),
+        backup_id: document.getElementById('b-bk').value.trim(),
+      };
+      if (!body.server_name) { stat.textContent = '❌ server_name required'; btn.disabled = false; return; }
+      try {
+        const res = await postJson('/api/pg/backup/barman', body);
+        showResult('barman', res);
+        stat.textContent = res.ok ? '✅ done' : ('❌ exit=' + res.exit_code);
+      } catch (e) {
+        stat.textContent = 'error: ' + e.message;
+      } finally { btn.disabled = false; }
+    });
+
+    /* ---------------- wiring ---------------------------------------------- */
+    document.getElementById('host-select').addEventListener('change', () => {
+      loadTools(); loadInventory();
+    });
+    document.getElementById('refresh-tools').addEventListener('click', loadTools);
+    document.getElementById('inv-reload').addEventListener('click', loadInventory);
+
+    loadHosts();
+  </script>
+</body>
+</html>

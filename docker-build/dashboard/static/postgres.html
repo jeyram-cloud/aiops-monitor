@@ -1,0 +1,499 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>PostgreSQL Manager & Monitor</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/postgres.css" />
+  <link rel="stylesheet" href="/static/chatbot.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <style>
+    /* HAProxy / Keepalived attractive tables */
+    .ha-vip-table { width: 100%; border-collapse: separate; border-spacing: 0; margin-top: 0.3rem;
+                    background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .ha-vip-table th, .ha-vip-table td { padding: 0.5rem 0.7rem; font-size: 0.86rem; text-align: left; }
+    .ha-vip-table thead th { background: linear-gradient(135deg, rgba(44,92,220,0.08), rgba(13,148,136,0.08));
+                             color: var(--primary-dark); font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; font-size: 0.72rem; }
+    .ha-vip-table tbody tr { border-top: 1px solid var(--border); }
+    .ha-vip-table tbody tr.row-leader { background: rgba(13,148,136,0.06); }
+    .ha-vip-table tbody tr:hover { background: var(--bg-soft); }
+
+    .ha-backend { background: var(--panel); border: 1px solid var(--border); border-radius: 10px;
+                  padding: 0.8rem 0.9rem; margin-bottom: 0.8rem; box-shadow: var(--shadow-sm); }
+    .ha-backend-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0.8rem; margin-bottom: 0.5rem; }
+    .ha-backend-head h4 { margin: 0; color: var(--primary-dark); font-size: 0.95rem; }
+    .ha-backend-meta { border-collapse: collapse; font-size: 0.78rem; }
+    .ha-backend-meta th, .ha-backend-meta td { padding: 0.25rem 0.55rem; text-align: center; }
+    .ha-backend-meta thead th { color: var(--muted); font-weight: 600; text-transform: uppercase; font-size: 0.66rem; letter-spacing: 0.05em; }
+    .ha-backend-meta tbody td { border-top: 1px solid var(--border); }
+
+    table.ha-servers { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.84rem; }
+    table.ha-servers th, table.ha-servers td { padding: 0.4rem 0.6rem; text-align: left; }
+    table.ha-servers thead th { background: var(--bg-soft); color: var(--primary-dark);
+                                 font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.04em; }
+    table.ha-servers tbody tr { border-top: 1px solid var(--border); }
+    table.ha-servers tbody tr.srv-up   { background: rgba(13,148,136,0.05); }
+    table.ha-servers tbody tr.srv-down { background: rgba(220,38,38,0.06); }
+    table.ha-servers tbody tr:hover { background: var(--bg-soft); }
+
+    .ha-log-block { margin-bottom: 0.6rem; }
+    .ha-log-head  { font-weight: 600; font-size: 0.85rem; color: var(--primary-dark); margin-bottom: 0.25rem; }
+    .ha-log-body  { background: #0b1220; color: #cbd5e1; padding: 0.55rem 0.7rem; border-radius: 8px;
+                    font-size: 0.74rem; max-height: 220px; overflow: auto; white-space: pre-wrap; word-break: break-all; margin: 0; }
+
+    /* AI Performance & Analytics tables */
+    .ai-rec-ok   { color: #16a34a; font-weight: 600; padding: 0.5rem 0.6rem;
+                   background: rgba(22,163,74,0.08); border: 1px solid rgba(22,163,74,0.25);
+                   border-radius: 8px; }
+    .pgai-log-meta { display: flex; gap: 0.5rem; flex-wrap: wrap; font-size: 0.78rem;
+                     color: var(--muted); margin-bottom: 0.6rem; }
+    .pgai-log-meta .pill { background: var(--bg-soft); border: 1px solid var(--border);
+                           padding: 0.15rem 0.5rem; border-radius: 999px; }
+    .pgai-log-meta .pill b { color: var(--text); }
+    .pgai-log-card { border: 1px solid var(--border); border-radius: 8px;
+                     padding: 0.6rem 0.8rem; margin: 0.35rem 0;
+                     background: var(--panel); }
+    .pgai-log-card .lvl { display: inline-block; font-size: 0.7rem; font-weight: 700;
+                          text-transform: uppercase; letter-spacing: 0.05em;
+                          padding: 0.15rem 0.45rem; border-radius: 4px; margin-right: 0.4rem; }
+    .pgai-log-card .lvl.crit { background: rgba(185,28,28,0.12); color: #b91c1c; }
+    .pgai-log-card .lvl.warn { background: rgba(217,119,6,0.14); color: #b45309; }
+    .pgai-log-card .lvl.ok   { background: rgba(22,163,74,0.12); color: #15803d; }
+    .pgai-log-card .title   { font-weight: 600; color: var(--text); }
+    .pgai-log-card .detail  { color: var(--text-2); font-size: 0.85rem; margin-top: 0.2rem;
+                              white-space: pre-wrap; line-height: 1.45; }
+    .pgai-log-card pre      { background: #0b1220; color: #cbd5e1; padding: 0.4rem 0.55rem;
+                              border-radius: 6px; font-size: 0.78rem;
+                              white-space: pre-wrap; word-break: break-all;
+                              margin: 0.4rem 0 0 0; }
+    .pgai-log-empty { padding: 0.4rem 0.6rem; color: var(--muted); font-size: 0.86rem; }
+    .pgai-log-lede  { color: var(--text-2); line-height: 1.5; font-size: 0.88rem;
+                      white-space: pre-wrap; margin: 0.1rem 0 0.5rem 0; }
+    .pgai-log-spin  { width: 18px; height: 18px; border: 3px solid var(--border);
+                      border-top-color: #2c5cdc; border-radius: 50%;
+                      animation: pgai-spin 0.85s linear infinite;
+                      display: inline-block; vertical-align: middle; }
+    @keyframes pgai-spin { to { transform: rotate(360deg); } }
+    .ai-rec-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.85rem;
+                    background: var(--panel); border: 1px solid var(--border); border-radius: 10px; overflow: hidden; }
+    .ai-rec-table th, .ai-rec-table td { padding: 0.6rem 0.75rem; text-align: left; vertical-align: top; }
+    .ai-rec-table thead th { background: linear-gradient(135deg, rgba(44,92,220,0.08), rgba(13,148,136,0.08));
+                             color: var(--primary-dark); font-weight: 700; text-transform: uppercase;
+                             letter-spacing: 0.04em; font-size: 0.72rem; }
+    .ai-rec-table tbody tr { border-top: 1px solid var(--border); }
+    .ai-rec-table tbody tr.critical { background: rgba(185,28,28,0.06); }
+    .ai-rec-table tbody tr.warn     { background: rgba(161,98,7,0.06); }
+    .ai-rec-table tbody tr:hover { background: var(--bg-soft); }
+    .ai-rec-sev { display: inline-block; padding: 0.18rem 0.55rem; border-radius: 999px;
+                  font-size: 0.72rem; font-weight: 700; letter-spacing: 0.04em; white-space: nowrap; }
+    .ai-rec-fix { display: inline-block; background: var(--bg-soft); color: var(--text); padding: 0.2rem 0.45rem;
+                  border-radius: 4px; font-size: 0.78rem; }
+
+    .ai-query { background: var(--bg); color: var(--text-2); padding: 0.35rem 0.5rem; border: 1px solid var(--border);
+                border-radius: 6px; font-size: 0.74rem; max-height: 110px; overflow: auto; white-space: pre-wrap;
+                word-break: break-word; margin: 0; }
+    .long-dur { color: #b91c1c; font-weight: 700; white-space: nowrap; }
+    .ai-blocking-table tbody tr { background: rgba(185,28,28,0.05); }
+
+    /* Generic grid table used by AI report sub-panels */
+    .grid-table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.84rem;
+                  background: var(--panel); border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+    .grid-table th, .grid-table td { padding: 0.4rem 0.6rem; text-align: left; }
+    .grid-table thead th { background: var(--bg-soft); color: var(--primary-dark);
+                           font-weight: 600; text-transform: uppercase; font-size: 0.7rem; letter-spacing: 0.04em; }
+    .grid-table tbody tr { border-top: 1px solid var(--border); }
+    .grid-table tbody tr:hover { background: var(--bg-soft); }
+
+    /* SQL Console result block */
+    .kv-meta { margin-top: 0.4rem; font-size: 0.78rem; color: var(--muted); }
+    .kv-meta b { color: var(--text); }
+    .kv-meta .pill { display: inline-block; padding: 0.1rem 0.45rem; border-radius: 999px;
+                     background: var(--bg-soft); color: var(--text); font-weight: 600;
+                     border: 1px solid var(--border); margin-right: 0.25rem; }
+    .kv-ok  .pill { background: #dcfce7; color: #14532d; border-color: #86efac; }
+    .kv-err .pill { background: #fee2e2; color: #7f1d1d; border-color: #fca5a5; }
+    .kv-stderr { background: #0b0f17; color: #fecaca; padding: 0.5rem 0.6rem; border-radius: 6px;
+                 border: 1px solid #7f1d1d; max-height: 180px; overflow: auto; font-size: 0.78rem;
+                 white-space: pre-wrap; word-break: break-word; margin: 0.4rem 0 0 0; }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>🐘 PostgreSQL Manager</h1>
+    <h2>Navigation</h2>
+    <a class="navlink" href="/">← Back to VM Monitor</a>
+
+    <h2>Cluster monitors</h2>
+    <a class="navlink" href="/">🖥️ VM Monitor</a>
+    <a class="navlink" href="/redis.html">🗄️ Redis Monitor</a>
+    <a class="navlink" href="/postgres.html" style="background:#134e4a;color:#2dd4bf;border-color:#2dd4bf">🐘 Postgres Monitor</a>
+    <a class="navlink" href="/pg-reports.html">📊 PG Reports</a>
+
+    <h2>Target Host</h2>
+    <div class="host-picker">
+      <select id="host-select"><option>loading…</option></select>
+    </div>
+
+    <h2>Quick Actions</h2>
+    <button data-act="detect">🔍 Detect PG / Patroni / HA</button>
+    <button data-act="install">📦 Install PG 17 (PGDG)</button>
+    <a class="navlink" href="/postgres-install.html">🛠️ PG Install Wizard</a>
+    <a class="navlink" href="/pg-installer.html">📦 Cluster PG Installer</a>
+    <a class="navlink" href="/pg-collector.html">🗂️ pg_collector Report</a>
+    <a class="navlink" href="/backup.html">💾 Backup &amp; Recovery</a>
+    <a class="navlink" href="/backup-reports.html">📊 Backup Reports</a>
+    <button data-act="patroni">🛡️ Setup Patroni on this node</button>
+    <button data-act="haproxy">⚖️ Setup HAProxy on this node</button>
+    <button data-act="clone">🧬 Clone Database</button>
+    <button data-act="upgrade">⬆️ Upgrade PG minor/major</button>
+    <button data-act="reboot">🔁 Reboot Node</button>
+
+    <h2>Refresh</h2>
+    <button data-act="refresh">🔄 Refresh Now</button>
+    <button data-act="auto" id="auto-btn">⏱ Auto-refresh: ON</button>
+    <p class="hint">Auto-refresh: <strong>5s</strong><br/>Last update: <span id="last-updated">—</span></p>
+  </aside>
+
+  <main>
+    <header>
+      <h2 id="title">PostgreSQL Manager &amp; Monitor</h2>
+      <span id="status" class="status idle">idle</span>
+    </header>
+
+    <!-- ========== INSTALL / SETUP ========== -->
+    <h2 class="section-title">📦 Install &amp; Setup</h2>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Detected Packages &amp; Services</div>
+        <div class="card-body" id="pg-detect">
+          <em>Click "Detect PG / Patroni / HA" to scan this node.</em>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Cluster Topology (Patroni)</div>
+        <div class="card-body" id="pg-patroni">
+          <em>Click "Setup Patroni" or wait for replication probe.</em>
+        </div>
+      </div>
+    </section>
+
+    <!-- ========== DATABASES / SCHEMAS / TABLES ========== -->
+    <h2 class="section-title">🗂 Databases / Schemas / Tables</h2>
+
+    <section class="card">
+      <div class="card-title">Databases on this node</div>
+      <div class="card-body" id="pg-databases">
+        <em>Loading…</em>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Schemas (target DB: <span id="pg-db-label">testdb</span>)</div>
+        <div class="card-body">
+          <label class="kv">DB: <input type="text" id="pg-db-input" value="testdb" style="width:12rem"/></label>
+          <button data-act="schemas" style="margin-top:0.5rem">Reload Schemas</button>
+          <div id="pg-schemas" style="margin-top:0.5rem"><em>—</em></div>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">SQL Console</div>
+        <div class="card-body">
+          <textarea id="pg-sql" rows="3" style="width:100%;font-family:inherit;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:0.4rem">SELECT datname, pg_size_pretty(pg_database_size(datname)) AS size FROM pg_database ORDER BY 2 DESC;</textarea>
+          <button data-act="exec" style="margin-top:0.4rem">▶ Run</button>
+          <div id="pg-sql-out" style="margin-top:0.4rem;max-height:240px;overflow:auto;font-size:0.78rem"></div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Tables in selected schema</div>
+      <div class="card-body">
+        <div class="row" style="margin-bottom:0.4rem">
+          <label>Schema: <select id="pg-schema-select" style="min-width:10rem;background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:0.3rem"></select></label>
+          <button data-act="tables">Reload Tables</button>
+        </div>
+        <div id="pg-tables" style="max-height:420px;overflow:auto"><em>—</em></div>
+      </div>
+    </section>
+
+    <!-- ========== SQL ACTIVITY / WAIT EVENTS ========== -->
+    <h2 class="section-title">🟢 SQL Activity &amp; Wait Events</h2>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Active Sessions by State (Doughnut)</div>
+        <div class="card-body"><canvas id="pg-states-dough" height="200"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Wait Event Types (Bar)</div>
+        <div class="card-body"><canvas id="pg-wait-bar" height="200"></canvas></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">pg_stat_activity (Live)</div>
+      <div class="card-body" id="pg-activity">
+        <em>Loading…</em>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Wait Event Histogram (by type × event)</div>
+      <div class="card-body" id="pg-wait-events">
+        <em>Loading…</em>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Locks &amp; Blocking Chains</div>
+      <div class="card-body" id="pg-locks">
+        <em>Loading…</em>
+      </div>
+    </section>
+
+    <!-- ========== REPLICATION / WAL / PROGRESS ========== -->
+    <h2 class="section-title">🔁 Replication, WAL &amp; I/O</h2>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Replication Lag (Replicas)</div>
+        <div class="card-body"><canvas id="pg-replag-bar" height="200"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">WAL Activity (writes/fsyncs, trend)</div>
+        <div class="card-body"><canvas id="pg-wal-trend" height="200"></canvas></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">pg_stat_replication + Patroni Cluster</div>
+      <div class="card-body" id="pg-replication">
+        <em>Loading…</em>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">pg_stat_wal (writes, records, FPI)</div>
+        <div class="card-body" id="pg-wal-table">
+          <em>Loading…</em>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Checkpointer / Bgwriter</div>
+        <div class="card-body" id="pg-bgwriter">
+          <em>Loading…</em>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">pg_stat_io (top relations)</div>
+      <div class="card-body" id="pg-io">
+        <em>Loading…</em>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Long-running Operations (pg_stat_progress_*)</div>
+      <div class="card-body" id="pg-progress">
+        <em>Loading…</em>
+      </div>
+    </section>
+
+    <!-- ========== HAPROXY / KEEPALIVED / VIP ========== -->
+    <h2 class="section-title">⚖️ HAProxy + Keepalived (Cluster Entry Point)</h2>
+
+    <section class="card">
+      <div class="card-title">
+        Floating VIP:
+        <span id="pg-ha-vip">—</span>
+        &nbsp;|&nbsp;
+        <button data-act="ha-failover" title="Trigger a Patroni manual failover (for demos)">🔁 Force Patroni Failover → pgnode2</button>
+        <button data-act="ha-restart-lb1">🔄 Restart haproxy on LB1</button>
+        <button data-act="ha-restart-lb2">🔄 Restart haproxy on LB2</button>
+      </div>
+      <div class="card-body">
+        <div class="row" style="gap:1.2rem;flex-wrap:wrap">
+          <div>
+            <h4>Active haproxy node (VIP owner)</h4>
+            <div id="pg-ha-vip-owner" style="font-size:1.4rem;font-weight:bold">—</div>
+            <div id="pg-ha-vip-detail" style="margin-top:0.4rem">—</div>
+          </div>
+          <div>
+            <h4>Port reachability (loopback)</h4>
+            <div id="pg-ha-ports"><em>—</em></div>
+          </div>
+          <div>
+            <h4>Connection strings</h4>
+            <pre style="background:var(--bg);padding:0.4rem;border:1px solid var(--border);border-radius:4px;font-size:0.8rem">psql -h 192.168.50.150 -p 5000 -U postgres   # writes → leader
+psql -h 192.168.50.150 -p 5001 -U postgres   # reads  → any replica
+psql -h 192.168.50.150 -p 5002 -U postgres   # reads  → leader (read-only)
+http://192.168.50.150:7000/stats             # admin:admin</pre>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">HAProxy Backends (live CSV)</div>
+        <div class="card-body" id="pg-ha-backends">
+          <em>Loading…</em>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">Patroni Cluster Health (cross-node)</div>
+        <div class="card-body" id="pg-ha-cluster">
+          <em>Loading…</em>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">HAProxy access log (last 25 lines)</div>
+      <div class="card-body">
+        <div id="pg-ha-log"><em>Loading…</em></div>
+      </div>
+    </section>
+
+    <!-- ========== AI PERFORMANCE / ANALYTICS ========== -->
+    <h2 class="section-title">🧠 AI Performance &amp; Analytics</h2>
+
+    <section class="card">
+      <div class="card-title">
+        <span>🎯 AI Performance Report
+          <span id="pg-perf-summary" class="hint" style="margin-left:0.5rem">—</span>
+        </span>
+        <span class="row">
+          <label>Server: <select id="perf-host-select" style="min-width:9rem"></select></label>
+          <label>DB: <select id="perf-db-select" style="min-width:9rem"></select></label>
+          <label>Schema: <select id="perf-schema-select" style="min-width:9rem"><option value="all">all</option></select></label>
+          <button data-act="perf-report">✨ Generate AI Report</button>
+        </span>
+      </div>
+      <div class="card-body" id="pg-perf-report">
+        <em>Choose server / DB / schema and click <b>✨ Generate AI Report</b> to
+          gather a full performance snapshot and ask Ollama for a stand-alone HTML report.
+          The report opens in a new tab.</em>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>🤖 AI Recommendations
+          <span id="pg-ai-summary" class="hint" style="margin-left:0.5rem">—</span>
+        </span>
+        <button data-act="ai-refresh">🔄 Re-analyze</button>
+      </div>
+      <div class="card-body" id="pg-ai-recommendations">
+        <em>Loading…</em>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">
+        <span>📜 PostgreSQL Log AI Analysis
+          <span id="pg-ai-log-summary" class="hint" style="margin-left:0.5rem">—</span>
+        </span>
+        <button id="pg-ai-log-btn" data-act="ai-log-analyze">✨ AI Analyze</button>
+      </div>
+      <div class="card-body" id="pg-ai-log-body">
+        <em>Click ✨ AI Analyze to fetch the last ~5k log lines from
+          <code>/var/lib/pgsql/&lt;v&gt;/data/log/postgresql-*.log</code> on this host,
+          summarise FATAL / ERROR / WARNING / slow-query events, and ask Ollama
+          for a single risk report with crit/warn/ok findings + suggestions.</em>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">📊 Big tables (top 25 by total size)</div>
+        <div class="card-body" id="pg-ai-big-tables">
+          <em>Loading…</em>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">🧹 Tables not vacuumed / analyzed recently</div>
+        <div class="card-body" id="pg-ai-stale-tables">
+          <em>Loading…</em>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">📇 Index usage (lowest scans first)</div>
+        <div class="card-body" id="pg-ai-indexes">
+          <em>Loading…</em>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">⏱ Long-running queries (&gt; 5 min)</div>
+        <div class="card-body" id="pg-ai-long">
+          <em>Loading…</em>
+        </div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">🔒 Blocking sessions</div>
+        <div class="card-body" id="pg-ai-blocking">
+          <em>Loading…</em>
+        </div>
+      </div>
+      <div class="card">
+        <div class="card-title">🌐 Replica status (from leader)</div>
+        <div class="card-body" id="pg-ai-replicas">
+          <em>Loading…</em>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <button id="scroll-top-btn" title="Back to top">↑ Top</button>
+
+  <!-- ========== AI CHATBOT WIDGET ========== -->
+  <button id="chat-bubble" title="Open AI assistant" aria-label="Open AI assistant">💬</button>
+  <aside id="chat-panel" aria-hidden="true">
+    <header id="chat-header">
+      <span class="chat-title">🤖 DB Assistant</span>
+      <select id="chat-model" title="LLM model">
+        <option>loading…</option>
+      </select>
+      <button id="chat-clear" title="Clear history" aria-label="Clear history">🗑</button>
+      <button id="chat-close" title="Close" aria-label="Close">×</button>
+    </header>
+    <div id="chat-status" class="chat-status">Ready</div>
+    <div id="chat-log" role="log" aria-live="polite">
+      <div class="chat-msg bot">
+        <div class="chat-bubble bot-bubble">
+          Hi! Ask me about the PostgreSQL cluster, Patroni, HAProxy, the pgnodes,
+          Redis, or anything in this dashboard. I'll run the right tools and answer.
+        </div>
+      </div>
+    </div>
+    <div id="chat-suggest">
+      <button class="chat-chip" data-q="Who is the current Patroni leader?">Patroni leader</button>
+      <button class="chat-chip" data-q="What are the 3 biggest tables by size?">Biggest tables</button>
+      <button class="chat-chip" data-q="Show me the Redis cluster overview.">Redis cluster</button>
+      <button class="chat-chip" data-q="What's the load average on pgnode3?">Load on pgnode3</button>
+      <button class="chat-chip" data-q="Any long-running queries right now?">Long queries</button>
+      <button class="chat-chip" data-q="Any blocking sessions?">Blocking</button>
+    </div>
+    <form id="chat-form" autocomplete="off">
+      <textarea id="chat-input" rows="2"
+                placeholder="Ask anything about the cluster…  (Enter to send, Shift+Enter for newline)"
+                aria-label="Your message"></textarea>
+      <button id="chat-send" type="submit">Send</button>
+    </form>
+  </aside>
+
+  <script src="/static/postgres.js"></script>
+</body>
+</html>

@@ -1,0 +1,15 @@
+[Unit]
+Description=AI-Ops Monitor (PostgreSQL/Oracle/Redis/Mongo/Cassandra dashboard)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+ExecStart=/opt/aiops-monitor/bin/aiops-monitor
+Restart=on-failure
+RestartSec=5
+StandardOutput=append:/var/log/aiops-monitor/aiops-monitor.log
+StandardError=append:/var/log/aiops-monitor/aiops-monitor.log
+
+[Install]
+WantedBy=multi-user.target

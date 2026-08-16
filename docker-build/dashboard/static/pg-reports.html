@@ -1,0 +1,168 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>PostgreSQL Reports — pgBadger-style</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <style>
+    .rep-layout { display: grid; grid-template-columns: 240px 1fr; gap: 0; min-height: calc(100vh - 70px); }
+    .rep-side   { background: var(--panel); border-right: 1px solid var(--border); padding: 1rem 0.8rem; }
+    .rep-side h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em;
+                    color: var(--muted); margin: 1.1rem 0 0.4rem 0; padding-left: 0.6rem; }
+    .rep-side h2:first-child { margin-top: 0; }
+    .rep-tab {
+      display: flex; align-items: center; gap: 0.55rem;
+      padding: 0.55rem 0.7rem; border-radius: 8px;
+      color: var(--text-2); text-decoration: none; font-size: 0.88rem;
+      cursor: pointer; border: 1px solid transparent;
+    }
+    .rep-tab:hover  { background: var(--bg-soft); color: var(--text); }
+    .rep-tab.active { background: linear-gradient(135deg, rgba(44,92,220,0.10), rgba(13,148,136,0.10));
+                      color: var(--primary-dark); border-color: rgba(44,92,220,0.25); font-weight: 600; }
+    .rep-tab .ic    { font-size: 1.05rem; width: 22px; text-align: center; }
+    .rep-pane       { display: none; padding: 1.4rem 1.6rem; }
+    .rep-pane.active{ display: block; }
+    .rep-pane h3    { font-size: 0.95rem; color: var(--primary-dark); margin: 1.4rem 0 0.6rem 0;
+                      padding-bottom: 0.3rem; border-bottom: 1px solid var(--border); }
+    .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 0.7rem; }
+    .kpi      { background: var(--panel); border: 1px solid var(--border);
+                 border-radius: var(--radius); padding: 0.85rem 0.9rem; box-shadow: var(--shadow-sm); }
+    .kpi-l    { font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.05em; color: var(--muted); }
+    .kpi-v    { font-size: 1.6rem; font-weight: 700; color: var(--primary-dark); margin-top: 0.15rem; }
+    .kpi-s    { font-size: 0.75rem; color: var(--muted); margin-top: 0.1rem; }
+    .chart-box { background: var(--panel); border: 1px solid var(--border);
+                 border-radius: var(--radius); padding: 0.8rem; box-shadow: var(--shadow-sm); }
+    .report-meta { display: flex; gap: 0.4rem; flex-wrap: wrap; margin-bottom: 1rem; }
+    .pill.primary { background: var(--primary); color: #fff; text-decoration: none; font-weight: 600; }
+    .log-tail { background: #0b1220; color: #cbd5e1; padding: 0.8rem 0.9rem; border-radius: var(--radius);
+                 font-size: 0.78rem; max-height: 480px; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+    .chart-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 0.7rem; }
+    .conn-grid  { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.6rem; }
+    .conn-grid > div h3 { margin: 0 0 0.3rem; font-size: 0.78rem; color: var(--text-2); text-transform: uppercase; letter-spacing: .05em; }
+    .pie-grid   { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 0.5rem; }
+    .pie-grid   .chart-box { padding: 0.3rem 0.4rem; }
+    .pie-grid   canvas     { max-height: 160px; }
+    @media (max-width: 900px) { .conn-grid { grid-template-columns: 1fr; } }
+    .empty { padding: 0.7rem 0.9rem; background: rgba(44,92,220,0.06); border: 1px solid rgba(44,92,220,0.25);
+              border-radius: 8px; color: var(--text-2); font-size: 0.9rem; }
+    table.grid-table tr.critical td { background: rgba(185,28,28,0.06); }
+    table.grid-table tr.warn     td { background: rgba(161,98,7,0.06); }
+    .spinner { width: 26px; height: 26px; border: 3px solid var(--border); border-top-color: var(--primary);
+                border-radius: 50%; animation: rep-spin 0.9s linear infinite; margin: 1rem 0; }
+    @keyframes rep-spin { to { transform: rotate(360deg); } }
+    .recs { list-style: none; padding: 0; margin: 0; }
+    .rec  { background: var(--panel); border: 1px solid var(--border); border-left: 4px solid var(--info);
+             border-radius: var(--radius); padding: 0.85rem 1rem; margin-bottom: 0.55rem; box-shadow: var(--shadow-sm); }
+    .rec.warning    { border-left-color: var(--warn); }
+    .rec.critical   { border-left-color: var(--err); }
+    .rec .rec-title { font-weight: 700; color: var(--text); margin-bottom: 0.2rem; }
+    .rec .rec-detail{ color: var(--text-2); font-size: 0.88rem; }
+    .rec .rec-fix   { color: var(--muted); font-size: 0.82rem; font-family: ui-monospace, monospace;
+                       background: var(--bg-soft); padding: 0.4rem 0.6rem; border-radius: 4px; margin-top: 0.4rem; }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>🐘 PG Reports</h1>
+    <h2>Navigation</h2>
+    <a class="navlink" href="/">← Back to VM Monitor</a>
+    <a class="navlink" href="/postgres.html">🐘 Postgres Monitor</a>
+    <a class="navlink" href="/redis.html">🗄️ Redis Monitor</a>
+
+    <h2>Target Host</h2>
+    <div class="host-picker">
+      <select id="host-select"><option>loading…</option></select>
+    </div>
+    <h2>Database</h2>
+    <div class="host-picker">
+      <input id="db-input" value="postgres" autocomplete="off" />
+    </div>
+    <h2>Schema</h2>
+    <div class="host-picker">
+      <select id="schema-select"><option value="all">all</option></select>
+    </div>
+  </aside>
+
+  <main>
+    <header>
+      <h2 id="title">PostgreSQL Reports</h2>
+      <span id="status" class="status idle">idle</span>
+    </header>
+
+    <div class="rep-layout">
+      <nav class="rep-side">
+        <h2>System</h2>
+        <a class="rep-tab" data-tab="sys"   href="#sys">    <span class="ic">📊</span> CPU / Mem / IO</a>
+        <a class="rep-tab" data-tab="logs"  href="#logs">   <span class="ic">📜</span> Logs</a>
+        <a class="rep-tab" data-tab="errors" href="#errors"><span class="ic">🚨</span> Errors &amp; Events</a>
+
+        <h2>Database</h2>
+        <a class="rep-tab" data-tab="overall" href="#overall"><span class="ic">📈</span> Overall</a>
+        <a class="rep-tab" data-tab="dbstats" href="#dbstats"><span class="ic">🗃️</span> Per-Database</a>
+
+        <h2>Connections</h2>
+        <a class="rep-tab" data-tab="conn" href="#conn">  <span class="ic">🔌</span> Connections</a>
+        <a class="rep-tab" data-tab="sess" href="#sess">  <span class="ic">🪑</span> Sessions</a>
+
+        <h2>Queries</h2>
+        <a class="rep-tab" data-tab="slow"     href="#slow">    <span class="ic">🐢</span> Slow queries</a>
+        <a class="rep-tab" data-tab="qtypes"   href="#qtypes">  <span class="ic">🧬</span> Query types</a>
+        <a class="rep-tab" data-tab="temp"     href="#temp">    <span class="ic">🧊</span> Temp files</a>
+
+        <h2>Activity</h2>
+        <a class="rep-tab" data-tab="autovac"   href="#autovac">  <span class="ic">🧹</span> Autovacuum</a>
+        <a class="rep-tab" data-tab="check"     href="#check">    <span class="ic">🛑</span> Checkpoints</a>
+        <a class="rep-tab" data-tab="bgwriter"  href="#bgwriter"> <span class="ic">🖋️</span> Background writer</a>
+        <a class="rep-tab" data-tab="locks"     href="#locks">    <span class="ic">🔒</span> Locks</a>
+        <a class="rep-tab" data-tab="repl"      href="#repl">     <span class="ic">🔁</span> Replication</a>
+
+        <h2>Query analysis</h2>
+        <a class="rep-tab" data-tab="topq"   href="#topq">  <span class="ic">🏆</span> Top queries</a>
+        <a class="rep-tab" data-tab="waits"  href="#waits"> <span class="ic">⏸</span> Wait events</a>
+        <a class="rep-tab" data-tab="histo"  href="#histo"> <span class="ic">📊</span> Histograms</a>
+        <a class="rep-tab" data-tab="toperr" href="#toperr"><span class="ic">🚨</span> Top errors</a>
+        <a class="rep-tab" data-tab="work"   href="#work">  <span class="ic">🥧</span> Workload pies</a>
+        <a class="rep-tab" data-tab="hourly" href="#hourly"><span class="ic">⏰</span> Hourly</a>
+        <a class="rep-tab" data-tab="pgb"    href="#pgb">   <span class="ic">🐳</span> PgBouncer</a>
+
+        <h2>AI</h2>
+        <a class="rep-tab" data-tab="ai"   href="#ai">   <span class="ic">🧠</span> AI Report</a>
+        <a class="rep-tab" data-tab="recs" href="#recs"> <span class="ic">💡</span> Recommendations</a>
+      </nav>
+
+      <div class="rep-main">
+        <section id="pane-sys"      class="rep-pane"><p class="muted">Loading…</p></section>
+        <section id="pane-logs"     class="rep-pane"></section>
+        <section id="pane-errors"   class="rep-pane"></section>
+        <section id="pane-overall"  class="rep-pane"></section>
+        <section id="pane-dbstats"  class="rep-pane"></section>
+        <section id="pane-conn"     class="rep-pane"></section>
+        <section id="pane-sess"     class="rep-pane"></section>
+        <section id="pane-slow"     class="rep-pane"></section>
+        <section id="pane-qtypes"   class="rep-pane"></section>
+        <section id="pane-temp"     class="rep-pane"></section>
+        <section id="pane-autovac"  class="rep-pane"></section>
+        <section id="pane-check"    class="rep-pane"></section>
+        <section id="pane-bgwriter" class="rep-pane"></section>
+        <section id="pane-locks"    class="rep-pane"></section>
+        <section id="pane-repl"     class="rep-pane"></section>
+        <section id="pane-topq"     class="rep-pane"></section>
+        <section id="pane-waits"    class="rep-pane"></section>
+        <section id="pane-histo"    class="rep-pane"></section>
+        <section id="pane-toperr"   class="rep-pane"></section>
+        <section id="pane-work"     class="rep-pane"></section>
+        <section id="pane-hourly"   class="rep-pane"></section>
+        <section id="pane-pgb"      class="rep-pane"></section>
+        <section id="pane-ai"       class="rep-pane"></section>
+        <section id="pane-recs"     class="rep-pane"></section>
+      </div>
+    </div>
+  </main>
+
+  <button id="scroll-top-btn" title="Back to top">↑ Top</button>
+  <span id="host-cur" style="display:none"></span>
+
+  <script src="/static/pg-reports.js"></script>
+</body>
+</html>

@@ -1,0 +1,431 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PostgreSQL Install Wizard · DBMON</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <style>
+    .wizard-grid {
+      display: grid;
+      grid-template-columns: 360px 1fr;
+      gap: 1rem;
+    }
+    .form-row { margin-bottom: 1rem; }
+    .form-row label {
+      display: block;
+      font-size: 0.78rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin-bottom: 0.35rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+    }
+    .form-row input, .form-row select, .form-row textarea {
+      width: 100%;
+      padding: 0.6rem 0.75rem;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      font-family: inherit;
+      font-size: 0.9rem;
+      transition: border-color 0.15s, box-shadow 0.15s;
+    }
+    .form-row input:focus, .form-row select:focus, .form-row textarea:focus {
+      outline: none;
+      border-color: var(--primary-light);
+      box-shadow: 0 0 0 3px rgba(44, 92, 220, 0.15);
+    }
+    .form-row textarea {
+      min-height: 110px;
+      font-family: ui-monospace, "SF Mono", Menlo, monospace;
+      font-size: 0.82rem;
+    }
+    .form-row .hint {
+      color: var(--muted);
+      font-size: 0.76rem;
+      margin-top: 0.3rem;
+    }
+    .form-row code {
+      background: var(--bg-soft);
+      padding: 1px 5px;
+      border-radius: 3px;
+      font-size: 0.78rem;
+    }
+    .checkbox-row {
+      display: flex; align-items: center; gap: 0.5rem; margin: 0.6rem 0;
+    }
+    .checkbox-row input { width: auto; }
+    .checkbox-row label {
+      margin: 0 !important; text-transform: none !important; letter-spacing: 0 !important;
+      font-size: 0.9rem !important; font-weight: 500 !important; color: var(--text) !important;
+    }
+    .step-list { list-style: none; padding: 0; margin: 0; counter-reset: step; }
+    .step-list li {
+      padding: 0.7rem 0.85rem 0.7rem 3rem;
+      border-bottom: 1px solid var(--border);
+      font-size: 0.88rem;
+      display: flex; align-items: center; gap: 0.6rem;
+      position: relative;
+      counter-increment: step;
+      background: var(--panel-2);
+    }
+    .step-list li:last-child { border-bottom: none; }
+    .step-list li::before {
+      content: counter(step);
+      position: absolute;
+      left: 0.7rem; top: 50%; transform: translateY(-50%);
+      width: 1.6rem; height: 1.6rem;
+      display: flex; align-items: center; justify-content: center;
+      background: var(--bg-soft); color: var(--muted);
+      border-radius: 50%;
+      font-size: 0.78rem; font-weight: 700;
+      border: 1px solid var(--border);
+    }
+    .step-list li .icon {
+      width: 1.2rem; text-align: center; font-weight: 700;
+      margin-left: auto;
+    }
+    .step-pending  { color: var(--muted); }
+    .step-pending::before  { background: var(--bg-soft); color: var(--muted); }
+    .step-running  { background: var(--warn-bg) !important; color: var(--warn-fg) !important; border-left: 3px solid var(--warn) !important; }
+    .step-running::before  { background: var(--warn); color: #fff; border-color: var(--warn); }
+    .step-done     { background: var(--ok-bg) !important; color: var(--ok-fg) !important; border-left: 3px solid var(--ok) !important; }
+    .step-done::before     { background: var(--ok); color: #fff; border-color: var(--ok); }
+    .step-failed   { background: var(--err-bg) !important; color: var(--err-fg) !important; border-left: 3px solid var(--err) !important; }
+    .step-failed::before   { background: var(--err); color: #fff; border-color: var(--err); }
+    pre.output {
+      background: #0f172a;
+      color: #cbd5e1;
+      padding: 0.9rem 1.1rem;
+      border-radius: var(--radius-sm);
+      overflow: auto;
+      max-height: 480px;
+      font-size: 0.8rem;
+      line-height: 1.5;
+      border: 1px solid #1e293b;
+      box-shadow: var(--shadow-sm);
+    }
+    pre.output .ok   { color: #4ade80; }
+    pre.output .err  { color: #f87171; }
+    pre.output .step { color: #38bdf8; font-weight: 600; }
+    .footer-actions {
+      display: flex; gap: 0.6rem; margin-top: 1.1rem; flex-wrap: wrap;
+    }
+    .footer-actions button {
+      padding: 0.6rem 1rem;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--panel-2);
+      color: var(--text);
+      font-size: 0.88rem;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all 0.15s;
+    }
+    .footer-actions button:hover { background: #fff; border-color: var(--primary-light); color: var(--primary); }
+    .footer-actions button.primary {
+      background: linear-gradient(135deg, var(--primary), var(--primary-light));
+      color: #fff; border-color: transparent;
+      box-shadow: 0 4px 12px rgba(44, 92, 220, 0.3);
+    }
+    .footer-actions button.primary:hover { filter: brightness(1.05); color: #fff; }
+    .footer-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .badge {
+      display: inline-block;
+      padding: 0.15rem 0.6rem;
+      border-radius: 999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      background: var(--accent-bg);
+      color: var(--accent-fg);
+      margin-left: 0.5rem;
+    }
+    @media (max-width: 1000px) {
+      .wizard-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>🐘 PostgreSQL Manager</h1>
+    <h2>Navigation</h2>
+    <a class="navlink" href="/">← Back to VM Monitor</a>
+    <a class="navlink" href="/postgres.html">🐘 Postgres Monitor</a>
+    <a class="navlink" href="/redis.html">🗄️ Redis Monitor</a>
+    <a class="navlink" href="/postgres-install.html">🛠️ Install Wizard</a>
+    <a class="navlink" href="/pg-installer.html">📦 Cluster PG Installer</a>
+
+    <h2>Target Host</h2>
+    <div class="host-picker">
+      <select id="host-select"><option>loading…</option></select>
+    </div>
+
+    <h2>What this does</h2>
+    <p class="hint" style="font-size:0.78rem;line-height:1.5">
+      Adds the PGDG repo for your distro, installs
+      <code>postgresql&lt;v&gt;</code>, runs <code>initdb</code>,
+      enables + starts the service, and verifies
+      <code>SELECT version()</code>. Optionally also installs
+      <code>patroni / etcd / haproxy / keepalived</code> for HA setups.
+    </p>
+  </aside>
+  <main>
+    <header>
+      <h2>🛠️ PostgreSQL Install Wizard</h2>
+      <span id="status" class="status idle">idle</span>
+    </header>
+
+    <div class="wizard-grid">
+      <section class="card">
+        <div class="card-title">Application Settings</div>
+        <div class="card-body">
+
+          <div class="form-row">
+            <label>Server Name (target host)</label>
+            <select id="server-name"></select>
+            <div class="hint">SSH target. Must be reachable with the key on file.</div>
+          </div>
+
+          <div class="form-row">
+            <label>Software Version</label>
+            <select id="pg-version">
+              <option value="17" selected>PostgreSQL 17 (latest)</option>
+              <option value="16">PostgreSQL 16</option>
+              <option value="15">PostgreSQL 15</option>
+              <option value="14">PostgreSQL 14</option>
+              <option value="13">PostgreSQL 13</option>
+            </select>
+            <div class="hint">Major version. Picked up from PGDG.</div>
+          </div>
+
+          <div class="form-row">
+            <label>Location (PGDATA / cluster)</label>
+            <input id="location" value="/var/lib/pgsql" placeholder="/var/lib/pgsql" />
+            <div class="hint">
+              RHEL: <code>/var/lib/pgsql</code>. Debian: cluster name like
+              <code>16/main</code> if you need a non-default cluster.
+            </div>
+          </div>
+
+          <div class="form-row">
+            <label>Port</label>
+            <input id="port" type="number" value="5432" min="1" max="65535" />
+            <div class="hint">Informational. RHEL's setup uses the default 5432.</div>
+          </div>
+
+          <div class="form-row">
+            <label>Command Box (extra shell, optional)</label>
+            <textarea id="extra-cmd" placeholder="Optional: arbitrary shell to run after install.
+Examples:
+  sudo -u postgres createdb myapp
+  systemctl status postgresql-17
+  echo 'listen_addresses=*' >> /var/lib/pgsql/data/postgresql.conf
+  firewall-cmd --add-port=5432/tcp --permanent
+"></textarea>
+            <div class="hint">Run as the SSH user. <code>sudo -n</code> for root ops.</div>
+          </div>
+
+          <div class="checkbox-row">
+            <input id="with-patroni" type="checkbox" />
+            <label for="with-patroni">
+              Also install Patroni / etcd / HAProxy / Keepalived
+            </label>
+          </div>
+
+          <div class="footer-actions">
+            <button id="run-btn" class="primary">▶ Run Install</button>
+            <button id="dry-run-btn">🔍 Dry-run (show plan)</button>
+            <button id="clear-btn">🧹 Clear</button>
+          </div>
+        </div>
+      </section>
+
+      <section>
+        <div class="card" style="margin-bottom:1rem">
+          <div class="card-title">Plan <span class="badge" id="version-badge">PG17</span></div>
+          <div class="card-body">
+            <ol class="step-list" id="step-list">
+              <li class="step-pending"><span>Detect distro (RHEL / Debian)</span><span class="icon">○</span></li>
+              <li class="step-pending"><span>Add PGDG repo</span><span class="icon">○</span></li>
+              <li class="step-pending"><span>Install postgresql-NN (server + contrib)</span><span class="icon">○</span></li>
+              <li class="step-pending"><span>initdb (create data dir)</span><span class="icon">○</span></li>
+              <li class="step-pending"><span>Enable + start postgresql-NN service</span><span class="icon">○</span></li>
+              <li class="step-pending"><span>Verify SELECT version()</span><span class="icon">○</span></li>
+              <li class="step-pending"><span>Run extra command (if any)</span><span class="icon">○</span></li>
+            </ol>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Live Output</div>
+          <div class="card-body">
+            <pre id="output" class="output">Output will appear here when you run the install…</pre>
+          </div>
+        </div>
+      </section>
+    </div>
+  </main>
+
+  <button id="scroll-top-btn" title="Back to top">↑ Top</button>
+
+<script>
+const STEP_KEYWORDS = [
+  ['STEP 1/6', 0],
+  ['STEP 2/6', 1],
+  ['STEP 3/6', 2],
+  ['STEP 4/6', 3],
+  ['STEP 5/6', 4],
+  ['STEP 6/6', 5],
+  ['EXTRA',    6],
+];
+
+function setStatus(cls, text) {
+  const el = document.getElementById('status');
+  el.className = 'status ' + cls;
+  el.textContent = text;
+}
+
+function setStep(idx, state) {
+  const lis = document.querySelectorAll('#step-list li');
+  if (idx < 0 || idx >= lis.length) return;
+  const icon = state === 'done' ? '✓' : state === 'failed' ? '✗' : state === 'running' ? '⏳' : '○';
+  lis[idx].className = 'step-' + state;
+  lis[idx].querySelector('.icon').textContent = icon;
+}
+
+function resetSteps() {
+  for (let i = 0; i < 7; i++) setStep(i, 'pending');
+}
+
+function appendOutput(text) {
+  const pre = document.getElementById('output');
+  if (pre.textContent.startsWith('Output will appear here')) {
+    pre.textContent = '';
+  }
+  for (const [kw, idx] of STEP_KEYWORDS) {
+    if (text.includes(kw)) setStep(idx, 'running');
+  }
+  const styled = text
+    .split('\n')
+    .map(l => {
+      if (/---STEP/.test(l))                       return `<span class="step">${escapeHtml(l)}</span>`;
+      if (/^Complete!|already installed|already enabled|active \(running\)/.test(l)) return `<span class="ok">${escapeHtml(l)}</span>`;
+      if (/error|ERROR|failed|FAILED/.test(l))     return `<span class="err">${escapeHtml(l)}</span>`;
+      return escapeHtml(l);
+    })
+    .join('\n');
+  pre.innerHTML += styled + '\n';
+  pre.scrollTop = pre.scrollHeight;
+}
+
+function escapeHtml(s) {
+  return s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+}
+
+async function loadHosts() {
+  const r = await fetch('/api/pg/hosts');
+  const hosts = await r.json();
+  const sel  = document.getElementById('host-select');
+  const form = document.getElementById('server-name');
+  sel.innerHTML  = '';
+  form.innerHTML = '';
+  if (!hosts.length) {
+    sel.innerHTML  = '<option>no hosts</option>';
+    form.innerHTML = '<option>no hosts</option>';
+    return;
+  }
+  for (const h of hosts) {
+    const opt1 = document.createElement('option');
+    opt1.value = h.host; opt1.textContent = h.name + ' (' + h.host + ')';
+    sel.appendChild(opt1);
+    const opt2 = opt1.cloneNode(true);
+    form.appendChild(opt2);
+  }
+}
+
+function getForm() {
+  return {
+    host:        document.getElementById('server-name').value,
+    version:     document.getElementById('pg-version').value,
+    location:    document.getElementById('location').value,
+    port:        document.getElementById('port').value,
+    extra_cmd:   document.getElementById('extra-cmd').value,
+    with_patroni: document.getElementById('with-patroni').checked,
+  };
+}
+
+function dryRun() {
+  const f = getForm();
+  const steps = [
+    `Host:        ${f.host}`,
+    `Version:     PostgreSQL ${f.version} (PGDG)`,
+    `Location:    ${f.location}`,
+    `Port:        ${f.port}`,
+    `Patroni/HA:  ${f.with_patroni ? 'YES (will install patroni/etcd/haproxy/keepalived)' : 'no'}`,
+    `Extra cmd:   ${f.extra_cmd ? '—\n' + f.extra_cmd : '(none)'}`,
+  ];
+  appendOutput('— DRY RUN —\n' + steps.join('\n'));
+}
+
+async function runInstall() {
+  const f = getForm();
+  if (!f.host)  { alert('Pick a server'); return; }
+  if (!f.version) { alert('Pick a version'); return; }
+  if (!confirm(`Run PostgreSQL ${f.version} install on ${f.host}?`)) return;
+
+  document.getElementById('run-btn').disabled = true;
+  document.getElementById('dry-run-btn').disabled = true;
+  resetSteps();
+  setStatus('loading', 'installing…');
+  document.getElementById('output').textContent = '';
+  document.getElementById('version-badge').textContent = 'PG' + f.version;
+
+  const url = '/api/pg/install/custom?' + new URLSearchParams({
+    host:         f.host,
+    version:      f.version,
+    location:     f.location,
+    port:         f.port,
+    extra_cmd:    f.extra_cmd,
+    with_patroni: f.with_patroni ? 'true' : 'false',
+  });
+
+  try {
+    const r = await fetch(url, { method: 'POST' });
+    const j = await r.json();
+    if (j.stderr) appendOutput('STDERR:\n' + j.stderr);
+    appendOutput('STDOUT:\n' + j.stdout);
+    if (j.exit_code === 0) {
+      setStatus('ok', 'install done');
+      for (let i = 0; i < 7; i++) setStep(i, 'done');
+    } else {
+      setStatus('error', 'install failed (exit ' + j.exit_code + ')');
+      for (let i = 6; i >= 0; i--) {
+        const li = document.querySelectorAll('#step-list li')[i];
+        if (li.className === 'step-running') { setStep(i, 'failed'); break; }
+      }
+    }
+  } catch (e) {
+    appendOutput('FETCH ERROR: ' + e);
+    setStatus('error', 'request failed');
+  } finally {
+    document.getElementById('run-btn').disabled = false;
+    document.getElementById('dry-run-btn').disabled = false;
+  }
+}
+
+document.getElementById('run-btn').addEventListener('click', runInstall);
+document.getElementById('dry-run-btn').addEventListener('click', dryRun);
+document.getElementById('clear-btn').addEventListener('click', () => {
+  document.getElementById('output').textContent = 'Output will appear here when you run the install…';
+  resetSteps();
+});
+document.getElementById('pg-version').addEventListener('change', e => {
+  document.getElementById('version-badge').textContent = 'PG' + e.target.value;
+});
+
+loadHosts();
+</script>
+</body>
+</html>

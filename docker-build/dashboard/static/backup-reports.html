@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Backup Reports</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/chatbot.css" />
+  <style>
+    .filter-row { display: flex; flex-wrap: wrap; gap: 0.4rem 0.7rem;
+                  align-items: center; margin: 0.4rem 0 0.6rem 0; }
+    .filter-row label { font-size: 0.78rem; color: #cbd5e1; display: flex;
+                        align-items: center; gap: 0.25rem; }
+    .filter-row input[type=checkbox] { accent-color: #2dd4bf; }
+
+    .tool-pill { display: inline-flex; align-items: center; gap: 0.3rem;
+                 background: #0f172a; border: 1px solid #334155; border-radius: 999px;
+                 padding: 0.2rem 0.6rem; font-size: 0.78rem; color: #cbd5e1;
+                 font-family: var(--mono, monospace); }
+    .tool-pill .num { color: #94a3b8; }
+    .tool-pill .size { color: #2dd4bf; }
+
+    .rollup { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+              gap: 0.6rem; margin-top: 0.6rem; }
+    .rollup .stat { background: #0f172a; border: 1px solid #334155; border-radius: 6px;
+                    padding: 0.5rem 0.7rem; }
+    .rollup .stat .label { color: #94a3b8; font-size: 0.74rem; }
+    .rollup .stat .value { color: #2dd4bf; font-size: 1.4rem; font-weight: 700;
+                           font-family: var(--mono, monospace); margin-top: 0.2rem; }
+
+    .host-card { background: #0b0f17; border: 1px solid #1e293b; border-radius: 6px;
+                 padding: 0.6rem 0.8rem; margin: 0.7rem 0; }
+    .host-card h3 { margin: 0 0 0.4rem 0; color: #cbd5e1; font-size: 1rem; }
+    .host-card .meta { color: #94a3b8; font-size: 0.78rem;
+                       font-family: var(--mono, monospace); margin-bottom: 0.4rem; }
+
+    .report-table { width: 100%; border-collapse: collapse; font-size: 0.8rem; }
+    .report-table th, .report-table td { padding: 0.32rem 0.5rem;
+                                         border-bottom: 1px solid #1e293b;
+                                         text-align: left; vertical-align: top; }
+    .report-table th { color: #94a3b8; font-weight: 600; }
+    .report-table tr:hover td { background: #111827; }
+    .report-table td.tool { font-family: var(--mono, monospace); }
+    .report-table td.tool.pg_basebackup { color: #fde68a; }
+    .report-table td.tool.pg_dump { color: #93c5fd; }
+    .report-table td.tool.pg_restore { color: #c4b5fd; }
+    .report-table td.tool.barman { color: #fbcfe8; }
+    .report-table td.tool.unknown { color: #94a3b8; }
+    .report-table td.size, .report-table td.mtime { font-family: var(--mono, monospace);
+                                                    color: #94a3b8; }
+    .report-table td.size { text-align: right; color: #2dd4bf; }
+    .report-table td.name { font-family: var(--mono, monospace); color: #e2e8f0;
+                            word-break: break-all; max-width: 460px; }
+    .report-table td.dl a { color: #2dd4bf; text-decoration: none; }
+    .report-table td.dl a:hover { text-decoration: underline; }
+    .empty { color: #94a3b8; font-size: 0.84rem; padding: 0.4rem 0; }
+    .err { color: #fca5a5; font-size: 0.84rem; padding: 0.4rem 0; }
+
+    .pill-row { display: flex; flex-wrap: wrap; gap: 0.3rem; margin-top: 0.3rem; }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>📊 Backup Reports</h1>
+    <h2>Navigation</h2>
+    <a class="navlink" href="/">← Back to VM Monitor</a>
+    <h2>Cluster monitors</h2>
+    <a class="navlink" href="/">🖥️ VM Monitor</a>
+    <a class="navlink" href="/postgres.html">🐘 PostgreSQL Manager</a>
+    <a class="navlink" href="/top-activities.html">🔥 Top Activities</a>
+    <a class="navlink" href="/exec-analyzer.html">🎯 SQL Tuning Advisor</a>
+    <a class="navlink" href="/backup.html">💾 Backup &amp; Recovery</a>
+    <a class="navlink" href="/backup-reports.html" style="background:#134e4a;color:#2dd4bf;border-color:#2dd4bf">📊 Backup Reports</a>
+    <a class="navlink" href="/pg-reports.html">📊 PG Reports</a>
+
+    <h2>Filters</h2>
+    <div class="filter-row" id="tool-filters">
+      <label><input type="checkbox" data-tool="pg_basebackup" checked> 📦 pg_basebackup</label>
+      <label><input type="checkbox" data-tool="pg_dump" checked> 💾 pg_dump</label>
+      <label><input type="checkbox" data-tool="pg_restore" checked> ⤓️ pg_restore</label>
+      <label><input type="checkbox" data-tool="barman" checked> 🛡️ barman</label>
+      <label><input type="checkbox" data-tool="unknown" checked> ❓ unknown</label>
+    </div>
+    <h2>Path</h2>
+    <label class="kv">Directory:
+      <input type="text" id="path" value="/var/lib/pgsql/backups"
+             style="background:var(--bg);color:var(--text);border:1px solid var(--border);
+                    border-radius:4px;padding:0.2rem 0.4rem;width:14rem"/>
+    </label>
+    <div style="margin-top:0.6rem">
+      <button id="refresh">🔄 Refresh</button>
+    </div>
+    <div id="last-loaded" class="hint" style="color:#94a3b8;font-size:0.72rem;margin-top:0.4rem">—</div>
+  </aside>
+
+  <main>
+    <header>
+      <h1>📊 Backup Reports</h1>
+      <p class="subtitle">Cluster-wide inventory of every backup artefact produced by <code>pg_basebackup</code>, <code>pg_dump</code>, <code>pg_restore</code> and <code>barman</code> on every pgnode. Use the sidebar filters to focus on a specific tool.</p>
+    </header>
+
+    <section class="card">
+      <div class="card-title">Cluster rollup</div>
+      <div class="card-body">
+        <div id="rollup" class="rollup">
+          <div class="stat"><div class="label">Total size</div><div class="value" id="stat-total">—</div></div>
+          <div class="stat"><div class="label">Artefacts</div><div class="value" id="stat-count">—</div></div>
+          <div class="stat"><div class="label">Hosts reporting</div><div class="value" id="stat-hosts">—</div></div>
+          <div class="stat"><div class="label">Latest backup</div><div class="value" id="stat-latest" style="font-size:0.95rem">—</div></div>
+        </div>
+        <div id="tool-totals" class="pill-row"></div>
+      </div>
+    </section>
+
+    <section id="host-sections"></section>
+  </main>
+
+  <script>
+  const $ = (s) => document.querySelector(s);
+  const $$ = (s) => Array.from(document.querySelectorAll(s));
+
+  function humanSize(bytes) {
+    if (!bytes || bytes < 0) return "0 B";
+    const u = ["B","KB","MB","GB","TB","PB"];
+    let i = 0, n = bytes;
+    while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
+    return (i === 0 ? n.toFixed(0) : n.toFixed(2)) + " " + u[i];
+  }
+  function shortIso(iso) {
+    if (!iso) return "—";
+    // YYYY-MM-DDTHH:MM:SS → YYYY-MM-DD HH:MM
+    return iso.replace("T", " ").slice(0, 16);
+  }
+
+  let lastReport = null;
+  window.lastReport = null;
+  async function load() {
+    const checks = $$('#tool-filters input[type=checkbox]');
+    const includeUnknown = checks.find(cb => cb.dataset.tool === 'unknown').checked;
+    const checkedTools = checks.filter(cb => cb.checked && cb.dataset.tool !== 'unknown')
+                                .map(cb => cb.dataset.tool);
+    // Only pass a `tools` param when the user has narrowed the whitelist —
+    // sending an empty list (or only unknown) means "show everything".
+    const knownCount = checks.filter(cb => cb.dataset.tool !== 'unknown').length;
+    const pathRaw = $('#path').value || '/var/lib/pgsql/backups';
+    // FastAPI auto-decodes Query params, so passing the raw path is fine —
+    // the slashes get normalised and we don't have to fight double-encoding
+    // from URLSearchParams (which encodes an already-encoded %2F into %252F).
+    const qs = new URLSearchParams();
+    if (checkedTools.length && checkedTools.length < knownCount) qs.set('tools', checkedTools.join(','));
+    qs.set('path', pathRaw);
+    const url = '/api/pg/backup/reports?' + qs.toString();
+    $('#last-loaded').textContent = 'loading…';
+    const r = await fetch(url);
+    const data = await r.json();
+    lastReport = data;
+    window.lastReport = data;
+    render(data, includeUnknown);
+    $('#last-loaded').textContent = 'loaded ' + new Date().toLocaleTimeString();
+  }
+
+  function render(data, includeUnknown) {
+    const totals = data.totals || {};
+    const perTool = totals.per_tool || {};
+
+    // Rollup
+    $('#stat-total').textContent = humanSize(totals.grand_total || 0);
+    $('#stat-count').textContent = (totals.grand_count || 0).toString();
+
+    const hostData = data.by_host || [];
+    const okHosts = hostData.filter(h => !h.error);
+    $('#stat-hosts').textContent = okHosts.length + ' / ' + hostData.length;
+
+    // Latest mtime across all artefacts (post-filter)
+    let latest = null;
+    okHosts.forEach(h => (h.artifacts || []).forEach(a => {
+      if (a.mtime && (!latest || a.mtime > latest)) latest = a.mtime;
+    }));
+    $('#stat-latest').textContent = latest ? shortIso(latest) : '—';
+
+    // Per-tool pills
+    const toolOrder = ['pg_basebackup','pg_dump','pg_restore','barman','unknown'];
+    const toolEmoji = { pg_basebackup:'📦', pg_dump:'💾', pg_restore:'⤓️', barman:'🛡️', unknown:'❓' };
+    let pills = '';
+    toolOrder.forEach(t => {
+      const v = perTool[t] || { count: 0, size: 0 };
+      if (t === 'unknown' && !includeUnknown) return;
+      if (t === 'unknown' && v.count === 0) return;
+      pills += `<span class="tool-pill">${toolEmoji[t]} ${t} <span class="num">(${v.count})</span> <span class="size">${humanSize(v.size)}</span></span>`;
+    });
+    $('#tool-totals').innerHTML = pills || '<span class="empty">no artefacts</span>';
+
+    // Per-host cards
+    const section = $('#host-sections');
+    let html = '';
+    hostData.forEach(h => {
+      const arts = (h.artifacts || []).filter(a => includeUnknown || a.tool !== 'unknown');
+      html += `<section class="host-card">
+        <h3>${h.name || h.host}</h3>
+        <div class="meta">${h.host} · path=${decodeURIComponent(h.path || '?')} · count=${arts.length} · size=${humanSize(h.total_size || 0)}</div>`;
+      if (h.error) {
+        html += `<div class="err">error: ${h.error}</div>`;
+      } else if (!arts.length) {
+        html += `<div class="empty">no matching artefacts on this host</div>`;
+      } else {
+        html += `<table class="report-table">
+          <thead><tr>
+            <th>Tool</th><th>Name</th><th>Size</th><th>Modified</th><th>Download</th>
+          </tr></thead><tbody>`;
+        arts.forEach(a => {
+          const dl = `/api/pg/backup/file?host=${encodeURIComponent(h.host)}&path=${encodeURIComponent((h.path || '/var/lib/pgsql/backups') + '/' + a.name)}`;
+          html += `<tr>
+            <td class="tool ${a.tool}">${toolEmoji[a.tool] || ''} ${a.tool}</td>
+            <td class="name">${a.name}</td>
+            <td class="size">${humanSize(a.size)}</td>
+            <td class="mtime">${shortIso(a.mtime)}</td>
+            <td class="dl"><a href="${dl}" target="_blank" rel="noopener">⬇ fetch</a></td>
+          </tr>`;
+        });
+        html += `</tbody></table>`;
+      }
+      html += `</section>`;
+    });
+    if (!hostData.length) html = '<section class="card"><div class="empty">no hosts in cluster</div></section>';
+    section.innerHTML = html;
+  }
+
+  // Wire up
+  $('#refresh').addEventListener('click', load);
+  $$('#tool-filters input[type=checkbox]').forEach(cb => cb.addEventListener('change', load));
+  $('#path').addEventListener('change', load);
+  $('#path').addEventListener('keydown', e => { if (e.key === 'Enter') load(); });
+
+  // Auto-load
+  load();
+  // Auto-refresh every 60s
+  setInterval(load, 60000);
+  </script>
+</body>
+</html>

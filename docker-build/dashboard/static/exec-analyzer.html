@@ -1,0 +1,855 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>SQL Tuning Advisor · PostgreSQL</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/chatbot.css" />
+  <style>
+    /* ===== Force DARK MODE on the whole page =====
+       The global style.css ships a light glassmorphism theme.  Override
+       its tokens here so the SQL Tuning Advisor stays readable even when
+       a recommendation card sits next to plain prose. */
+    :root {
+      --text:          #f1f5f9;
+      --text-2:        #e2e8f0;
+      --muted:         #cbd5e1;
+      --muted-2:       #94a3b8;
+      --panel:         #0f172a;
+      --panel-2:       #1e293b;
+      --border:        #475569;
+      --primary:       #818cf8;
+      --primary-dark:  #c7d2fe;
+      --accent:        #22d3ee;
+    }
+    html, body { background: #020617 !important; color: var(--text) !important; }
+    body {
+      background:
+        radial-gradient(900px 700px at 0% 0%,   rgba(99, 102, 241, 0.35), transparent 60%),
+        radial-gradient(800px 600px at 100% 0%, rgba(236, 72, 153, 0.25), transparent 60%),
+        radial-gradient(900px 700px at 50% 100%, rgba(6, 182, 212, 0.30), transparent 60%),
+        #020617 !important;
+    }
+    /* Override the animated blobs that create light halos */
+    body::before { background: radial-gradient(circle, rgba(99, 102, 241, 0.45), transparent 70%) !important; }
+    body::after  { background: radial-gradient(circle, rgba(34, 211, 238, 0.40), transparent 70%) !important; }
+
+    /* Sidebar & main content surface */
+    #sidebar {
+      background: rgba(15, 23, 42, 0.85) !important;
+      border-right: 1px solid #334155 !important;
+      color: var(--text) !important;
+    }
+    #sidebar h1 { color: #f1f5f9 !important; font-weight: 800 !important; }
+    #sidebar h2 { color: #93c5fd !important; font-weight: 800 !important; }
+    .navlink { color: #e2e8f0 !important; font-weight: 600 !important; }
+    .navlink:hover { color: #67e8f9 !important; }
+
+    /* All text inside <main> & <aside> gets dark-on-dark high-contrast */
+    body > main, body > main * { color: var(--text); }
+    body > main h1, body > main h2, body > main h3 { color: #ffffff !important; font-weight: 800 !important; }
+    body > main p, body > main label, body > main span, body > main div, body > main li {
+      color: var(--text);
+      font-weight: 600;
+    }
+    body > main label { color: #93c5fd !important; font-weight: 700 !important; }
+    body > main input,
+    body > main select,
+    body > main textarea {
+      background: #0b1220 !important;
+      color: #f1f5f9 !important;
+      border: 1px solid #475569 !important;
+      font-weight: 600;
+    }
+
+    /* Buttons get brighter outlines & bolder text */
+    body > main button {
+      color: #f8fafc !important;
+      font-weight: 700 !important;
+    }
+
+    /* Sidebar <aside> text on dark surface */
+    body > aside { color: var(--text); }
+    body > aside * { color: var(--text); }
+    body > aside h1, body > aside h2 { color: #ffffff !important; font-weight: 800 !important; }
+    body > aside label { color: #93c5fd !important; font-weight: 700 !important; }
+
+    /* Plan-tree: dark base with bright labels */
+    .plan-tree { font-family: var(--mono, monospace); font-size: 0.9rem;
+                 background: #0b0f17; color: #f1f5f9; padding: 0.8rem;
+                 border-radius: 6px; border: 1px solid #334155; max-height: 540px;
+                 overflow: auto; font-weight: 600; }
+    .plan-node { display: block; padding: 0.18rem 0; }
+    .plan-node .lbl { font-weight: 800; color: #93c5fd; font-size: 0.92rem; }
+    .plan-node.hot .lbl { color: #fca5a5; }
+    .plan-node .sub  { color: #cbd5e1; font-weight: 600; margin-left: 0.5rem; }
+    .plan-children { margin-left: 1.1rem; border-left: 1px dashed #475569; padding-left: 0.6rem; }
+    .plan-time  { color: #fde047; font-weight: 700; }
+    .plan-rows  { color: #6ee7b7; font-weight: 700; }
+    .plan-buf   { color: #c4b5fd; font-weight: 700; }
+    .plan-row { display: grid; grid-template-columns: 2fr 1fr 1fr 1fr 1fr; font-size: 0.82rem; color: #e2e8f0; font-weight: 600; }
+    .plan-row.h { background: #1e293b; color: #f1f5f9; font-weight: 800; }
+    .plan-row .c { padding: 0.25rem 0.5rem; border-bottom: 1px solid #1e293b; word-break: break-word; }
+    .plan-row .c.num { text-align: right; font-family: var(--mono, monospace); }
+    .plan-row.h .c { border-bottom: 1px solid #475569; }
+    .plan-card { background: #0f172a !important; border: 1px solid #475569 !important;
+                 border-radius: 8px; padding: 0.8rem; margin-top: 0.6rem; }
+    .plan-card h3 { margin: 0 0 0.5rem 0; font-size: 0.95rem; color: #67e8f9 !important;
+                    text-transform: uppercase; letter-spacing: 0.04em; font-weight: 800 !important; }
+    .rec-card { background: #0f172a !important; border: 2px solid #475569 !important;
+                border-radius: 8px; padding: 0.9rem 1rem; margin-top: 0.7rem; }
+    .rec-card .head { display: flex; align-items: center; gap: 0.5rem; }
+    .rec-card .head .sev { padding: 0.22rem 0.65rem; border-radius: 999px; font-size: 0.85rem;
+                            font-weight: 900; text-transform: uppercase; letter-spacing: 0.06em;
+                            border: 2px solid currentColor; }
+    .rec-card .head .sev.HIGH   { background: #dc2626; color: #ffffff; }
+    .rec-card .head .sev.MEDIUM { background: #ea580c; color: #ffffff; }
+    .rec-card .head .sev.LOW    { background: #16a34a; color: #ffffff; }
+    .rec-card .head .cat { font-size: 0.85rem; font-weight: 800; color: #ffffff;
+                           font-family: var(--mono, monospace);
+                           background: #0e7490; padding: 0.18rem 0.55rem;
+                           border-radius: 4px; border: 1px solid #22d3ee; }
+    .rec-card .title { font-size: 1.1rem; font-weight: 800; color: #ffffff !important; margin: 0.4rem 0 0.4rem 0;
+                       text-shadow: 0 1px 2px rgba(0,0,0,0.8); }
+    .rec-card .rat   { color: #f1f5f9 !important; font-size: 0.95rem; font-weight: 600; line-height: 1.5; }
+    .rec-card .gain  { color: #86efac !important; font-size: 0.95rem; font-weight: 700; margin-top: 0.5rem; }
+    .rec-card pre.sql { background: #000814; color: #f1f5f9; padding: 0.6rem 0.8rem;
+                        border-radius: 4px; font-size: 0.85rem; border: 1px solid #334155;
+                        overflow: auto; max-height: 200px; font-weight: 600; }
+    .rec-card .actions { display: flex; gap: 0.4rem; margin-top: 0.6rem; flex-wrap: wrap; }
+    .rec-card .actions button { font-size: 0.82rem; padding: 0.35rem 0.75rem;
+                                border-radius: 4px; border: 1px solid #475569;
+                                background: #1e293b; color: #f1f5f9; cursor: pointer; font-weight: 700; }
+    .rec-card .actions button.apply   { background: #0f766e; border-color: #5eead4; color: #ffffff; }
+    .rec-card .actions button.apply:hover { background: #115e59; }
+    .rec-card .actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+    .rec-card .apply-result { margin-top: 0.5rem; padding: 0.5rem 0.7rem;
+                              border-radius: 4px; font-size: 0.82rem;
+                              font-family: var(--mono, monospace);
+                              white-space: pre-wrap; word-break: break-word; font-weight: 600; }
+    .rec-card .apply-result.ok  { background: #14532d; color: #dcfce7; border: 1px solid #86efac; }
+    .rec-card .apply-result.err { background: #7f1d1d; color: #fee2e2; border: 1px solid #fca5a5; }
+    .rec-card.applied { border-color: #2dd4bf; box-shadow: 0 0 0 2px #2dd4bf inset; }
+    .iter-bar { display: flex; align-items: center; gap: 0.5rem; margin-bottom: 0.6rem;
+                 padding: 0.5rem 0.8rem; background: #1e293b; border: 1px solid #475569;
+                 border-radius: 6px; font-size: 0.88rem; color: #f1f5f9; font-weight: 700; }
+    .iter-bar .badge { background: #0f766e; color: #ccfbf1; padding: 0.2rem 0.55rem;
+                       border-radius: 999px; font-weight: 800; font-size: 0.78rem; }
+    .metric-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+                   gap: 0.6rem; }
+    .metric-card { background: #0f172a !important; border: 1px solid #475569 !important;
+                   border-radius: 8px; padding: 0.7rem 0.9rem; }
+    .metric-card .lbl { font-size: 0.78rem; color: #93c5fd !important; text-transform: uppercase; font-weight: 800 !important; }
+    .metric-card .val { font-size: 1.5rem; font-weight: 800; color: #ffffff !important; }
+    .metric-card .sub { font-size: 0.8rem; color: #cbd5e1 !important; font-weight: 600; }
+    textarea.sql-input { width: 100%; min-height: 110px; font-family: var(--mono, monospace);
+                         font-size: 0.9rem; background: #0b1220 !important; color: #f1f5f9 !important;
+                         border: 1px solid #475569 !important; border-radius: 4px; padding: 0.6rem; font-weight: 600; }
+    .toast { position: fixed; right: 1rem; bottom: 1rem; padding: 0.6rem 0.9rem;
+             border-radius: 6px; font-size: 0.9rem; z-index: 9999; font-weight: 700;
+             background: #1e293b; color: #f1f5f9; border: 1px solid #475569; }
+    .toast.err  { background: #7f1d1d; color: #fee2e2; border-color: #fca5a5; }
+    .toast.ok   { background: #14532d; color: #dcfce7; border-color: #86efac; }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>🎯 SQL Tuning Advisor</h1>
+    <h2>Navigation</h2>
+    <a class="navlink" href="/">← Back to VM Monitor</a>
+    <h2>Cluster monitors</h2>
+    <a class="navlink" href="/" style="background:#1d2230;color:#94a3b8;border-color:#334155">🖥️ VM Monitor</a>
+    <a class="navlink" href="/postgres.html">🐘 PostgreSQL Manager</a>
+    <a class="navlink" href="/top-activities.html">🔥 Top Activities</a>
+    <a class="navlink" href="/exec-analyzer.html" style="background:#134e4a;color:#2dd4bf;border-color:#2dd4bf">🎯 SQL Tuning Advisor</a>
+    <a class="navlink" href="/backup.html">💾 Backup &amp; Recovery</a>
+    <a class="navlink" href="/backup-reports.html">📊 Backup Reports</a>
+    <a class="navlink" href="/pg-reports.html">📊 PG Reports</a>
+    <h2>Target</h2>
+    <label class="kv">Host:&nbsp;
+      <select id="host-select" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:0.2rem 0.4rem"></select>
+    </label>
+    <div id="leader-sub" class="hint" style="color:#94a3b8;font-size:0.75rem;margin-top:0.2rem">Patroni leader: …</div>
+    <label class="kv" style="margin-top:0.5rem">DB:&nbsp;
+      <input type="text" id="dbname" value="testdb" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:0.2rem 0.4rem;width:9rem"/>
+    </label>
+    <label class="kv" style="margin-top:0.5rem">Model:&nbsp;
+      <select id="model-select" style="background:var(--bg);color:var(--text);border:1px solid var(--border);border-radius:4px;padding:0.2rem 0.4rem">
+        <option value="">(default)</option>
+      </select>
+    </label>
+    <h2>Controls</h2>
+    <button data-act="explain">⚙️ Run EXPLAIN</button>
+    <button data-act="analyze" id="analyze-btn" style="margin-top:0.4rem">🎯 SQL Tuning Advisor</button>
+    <button data-act="compare" id="compare-btn" style="margin-top:0.4rem;background:#7c2d12;border-color:#fb923c;color:#fed7aa">⚖️ Compare Before / After</button>
+    <button data-act="format" style="margin-top:0.4rem">✨ Pretty-format</button>
+    <h2>Describe the issue (optional)</h2>
+    <textarea id="issue-input" placeholder="e.g. 'this runs hourly in production and is slow on Mondays' or 'high CPU on replicas'" style="width:100%;min-height:60px;font-size:0.8rem;background:#0b0f17;color:#e2e8f0;border:1px solid var(--border);border-radius:4px;padding:0.4rem;resize:vertical"></textarea>
+    <div class="hint" style="color:#94a3b8;font-size:0.74rem;margin-top:0.3rem">Free-form text is appended to the Ollama prompt so recs target your real complaint.</div>
+  </aside>
+
+  <main>
+    <header>
+      <h1>🎯 SQL Tuning Advisor</h1>
+      <p class="subtitle">Runs EXPLAIN (ANALYZE, BUFFERS, VERBOSE, SETTINGS) on the Patroni leader, renders the plan tree, and uses Ollama to produce multiple tuning recommendations — the PostgreSQL equivalent of Oracle's SQL Tuning Advisor.</p>
+    </header>
+
+    <section class="card">
+      <div class="card-title">SQL statement</div>
+      <div class="card-body">
+        <textarea id="sql" class="sql-input" placeholder="Paste a SQL statement (SELECT/INSERT/UPDATE/DELETE)">SELECT schemaname, relname, seq_scan, idx_scan, n_live_tup, n_dead_tup
+FROM pg_stat_user_tables
+ORDER BY seq_scan DESC
+LIMIT 20;</textarea>
+        <div class="hint" style="color:#94a3b8;font-size:0.78rem;margin-top:0.3rem">
+          DDL is supported (EXPLAIN runs on the leader); SQL Tuning Advisor is most useful for SELECTs.
+        </div>
+      </div>
+    </section>
+
+    <section id="status-card" class="card" style="display:none">
+      <div class="card-body" id="status-body"></div>
+    </section>
+
+    <section id="summary-card" class="metric-grid" style="display:none"></section>
+
+    <section class="plan-card" id="tree-card" style="display:none">
+      <h3>Plan tree</h3>
+      <div class="plan-tree" id="plan-tree"></div>
+    </section>
+
+    <section class="plan-card" id="table-card" style="display:none">
+      <h3>Plan rows</h3>
+      <div class="plan-row h">
+        <div class="c">Node</div><div class="c num">Time/loop (ms)</div>
+        <div class="c num">Rows (actual/plan)</div><div class="c num">Buffers (hit/read)</div>
+        <div class="c num">Cost</div>
+      </div>
+      <div id="plan-rows-table"></div>
+    </section>
+
+    <section class="plan-card" id="ai-card" style="display:none">
+      <h3>🎯 SQL Tuning Advisor (Ollama)</h3>
+      <div class="hint" id="ai-meta" style="color:#94a3b8;font-size:0.78rem;margin-bottom:0.4rem"></div>
+      <div id="ai-summary" class="rat" style="margin-bottom:0.6rem;color:#cbd5e1"></div>
+      <div id="ai-recs"></div>
+    </section>
+
+    <section class="plan-card" id="compare-card" style="display:none">
+      <h3>⚖️ Plan Comparison — Before / After</h3>
+      <div class="hint" id="compare-meta" style="color:#94a3b8;font-size:0.78rem;margin-bottom:0.5rem"></div>
+      <div class="metric-grid" id="compare-metrics"></div>
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:0.6rem;margin-top:0.6rem">
+        <div>
+          <h4 style="margin:0.3rem 0;color:#94a3b8;font-size:0.78rem;text-transform:uppercase">Before (BEFORE snapshot)</h4>
+          <div id="compare-before-tree" class="plan-tree" style="max-height:340px"></div>
+        </div>
+        <div>
+          <h4 style="margin:0.3rem 0;color:#94a3b8;font-size:0.78rem;text-transform:uppercase">After (current plan)</h4>
+          <div id="compare-after-tree" class="plan-tree" style="max-height:340px"></div>
+        </div>
+      </div>
+      <div id="compare-actions" style="margin-top:0.6rem;display:flex;gap:0.4rem;flex-wrap:wrap"></div>
+      <div id="compare-apply-result" class="apply-result" style="display:none;margin-top:0.5rem"></div>
+    </section>
+  </main>
+
+<script>
+const $ = (id) => document.getElementById(id);
+function esc(s) {
+  return (s == null) ? '' : String(s)
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+}
+function fmtNum(n, d=2) {
+  if (n == null) return '—';
+  if (typeof n === 'string') n = parseFloat(n);
+  if (isNaN(n)) return '—';
+  return n.toFixed(d);
+}
+function toast(msg, kind='ok') {
+  const t = document.createElement('div'); t.className = 'toast ' + kind; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2500);
+}
+
+async function loadHosts() {
+  // Fetch the host list and the current Patroni leader in parallel so the
+  // dropdown can mark the leader with a "(leader)" badge and select it
+  // by default — DDL (CREATE INDEX, etc.) only works on the leader.
+  const [hr, lr] = await Promise.all([
+    fetch('/api/pg/hosts').then(r => r.json()),
+    fetch('/api/pg/leader').then(r => r.json()).catch(() => ({})),
+  ]);
+  const leader = (lr && lr.name) || '';
+  const opts = (hr || []).map(n => {
+    const tag = n.name === leader ? ' ⭐ leader' : '';
+    return `<option value="${esc(n.name)}">${esc(n.name)} (${esc(n.host)})${tag}</option>`;
+  });
+  $('host-select').innerHTML = opts.join('');
+  // Default to the leader — this is also what the backend falls back to
+  // when host is None, so the user always lands on a node that will
+  // accept their SQL.
+  if (leader) $('host-select').value = leader;
+  // Surface the leader name in the small subtitle for clarity.
+  const sub = document.getElementById('leader-sub');
+  if (sub && leader) sub.textContent = `Patroni leader: ${leader} (${lr.host || ''})`;
+}
+async function loadModels() {
+  try {
+    const r = await fetch('/api/chat/models');
+    const j = await r.json();
+    const list = j.models || j || [];
+    // Promote coder-tuned models to the top of the dropdown.  qwen2.5-coder
+    // is the server-side default because it produces clean structured JSON
+    // for SQL plans, unlike gemma4:31b / qwen3.6 which have thinking modes
+    // that eat the entire num_predict budget.
+    const preferred = ['qwen2.5-coder:14b', 'deepseek-coder-v2:16b',
+                       'qwen3.6:latest', 'gemma4:31b', 'llama3:latest'];
+    const sorted = list.slice().sort((a, b) => {
+      const ai = preferred.indexOf(a), bi = preferred.indexOf(b);
+      if (ai !== -1 && bi !== -1) return ai - bi;
+      if (ai !== -1) return -1;
+      if (bi !== -1) return 1;
+      return a.localeCompare(b);
+    });
+    const opts = ['<option value="">(server default: qwen2.5-coder:14b)</option>']
+      .concat(sorted.map(m => `<option value="${esc(m)}">${esc(m)}</option>`))
+      .join('');
+    $('model-select').innerHTML = opts;
+  } catch (e) { /* ignore */ }
+}
+
+function getSql() { return $('sql').value.trim(); }
+function getHost() { return $('host-select').value; }
+function getDbname() { return $('dbname').value || 'testdb'; }
+function getModel() { return $('model-select').value; }
+
+function showStatus(msg, kind='ok') {
+  $('status-card').style.display = '';
+  const color = kind === 'err' ? '#fca5a5' : (kind === 'warn' ? '#fde68a' : '#86efac');
+  $('status-body').innerHTML = `<pre style="color:${color};margin:0;white-space:pre-wrap">${esc(msg)}</pre>`;
+}
+function clearStatus() { $('status-card').style.display = 'none'; }
+
+function renderSummary(plan) {
+  const s = plan.summary || {};
+  const root = (plan.plan || [])[0] || {};
+  const hotspot = s.hotspot || {};
+  const cards = [
+    { lbl: 'Total time', val: `${fmtNum(s.total_time_ms, 1)} ms`, sub: 'root actual time' },
+    { lbl: 'Rows returned', val: fmtNum(root.actual_rows, 0), sub: 'actual / planned' },
+    { lbl: 'Hotspot node', val: hotspot.node_type || '—', sub: hotspot.relation ? `${hotspot.relation}${hotspot.index ? ' / '+hotspot.index : ''}` : '' },
+    { lbl: 'Hotspot time', val: `${fmtNum(hotspot.per_loop_ms, 3)} ms`, sub: 'per loop' },
+    { lbl: 'Buffers hit',  val: fmtNum(s.shared_hit_total, 0), sub: 'shared blocks cached' },
+    { lbl: 'Buffers read', val: fmtNum(s.shared_read_total, 0), sub: 'shared blocks from disk' },
+    { lbl: 'Temp written', val: fmtNum(s.temp_written_total, 0), sub: 'blocks spilled' },
+    { lbl: 'Plan nodes',   val: fmtNum(s.node_count, 0), sub: 'operators in tree' },
+  ];
+  $('summary-card').innerHTML = cards.map(c =>
+    `<div class="metric-card"><div class="lbl">${esc(c.lbl)}</div>
+       <div class="val">${esc(c.val)}</div><div class="sub">${esc(c.sub)}</div></div>`
+  ).join('');
+  $('summary-card').style.display = '';
+}
+
+function renderTree(plan) {
+  const nodes = plan.plan || [];
+  const root = nodes[0];
+  if (!root) {
+    $('plan-tree').innerHTML = '<em style="color:#94a3b8">empty plan</em>';
+    $('tree-card').style.display = '';
+    return;
+  }
+  // Build a parent→children index
+  const childrenOf = {};
+  for (const n of nodes) {
+    const p = n.parent_id || '0';
+    (childrenOf[p] = childrenOf[p] || []).push(n);
+  }
+  function walk(n) {
+    const isHot = (parseFloat(n.actual_time_ms) || 0) >= Math.max(...nodes.map(x => parseFloat(x.actual_time_ms)||0)) * 0.4;
+    const cls = (n.id === root.id) ? 'plan-node' : 'plan-node ' + (isHot ? 'hot' : '');
+    let label = n.node_type || '?';
+    if (n.relation) label += ` <span class="sub">on ${esc(n.schema ? n.schema + '.' : '')}${esc(n.relation)}</span>`;
+    if (n.index_name) label += ` <span class="sub">(${esc(n.index_name)})</span>`;
+    if (n.join_type) label += ` <span class="sub">${esc(n.join_type)}</span>`;
+    const meta = [
+      `<span class="plan-time">${fmtNum(n.actual_time_ms, 3)} ms</span>`,
+      `<span class="plan-rows">rows ${fmtNum(n.actual_rows, 0)}</span>`,
+      n.actual_loops ? `×${n.actual_loops}` : '',
+      n.shared_hit != null || n.shared_read != null
+        ? `<span class="plan-buf">buf ${fmtNum(n.shared_hit,0)}/${fmtNum(n.shared_read,0)}</span>` : '',
+    ].filter(Boolean).join(' &middot; ');
+    const kids = childrenOf[n.id] || [];
+    return `<div class="${cls}">
+      <span class="lbl">${label}</span>
+      <span class="sub"> &middot; ${meta}</span>
+      ${kids.length ? `<div class="plan-children">${kids.map(walk).join('')}</div>` : ''}
+    </div>`;
+  }
+  $('plan-tree').innerHTML = walk(root);
+  $('tree-card').style.display = '';
+}
+
+function renderTable(plan) {
+  const nodes = plan.plan || [];
+  if (!nodes.length) { $('table-card').style.display = 'none'; return; }
+  const maxT = Math.max(...nodes.map(x => parseFloat(x.actual_time_ms) || 0)) || 1;
+  const rows = nodes.map(n => {
+    const isHot = (parseFloat(n.actual_time_ms) || 0) / Math.max(parseFloat(n.actual_loops) || 1, 1) >= maxT * 0.4;
+    const ident = n.node_type + (n.relation ? ` ${n.schema ? n.schema + '.' : ''}${n.relation}` : '')
+                + (n.index_name ? ` (${n.index_name})` : '');
+    const perLoop = (parseFloat(n.actual_time_ms) || 0) / Math.max(parseFloat(n.actual_loops) || 1, 1);
+    return `<div class="plan-row${isHot ? ' hot' : ''}">
+      <div class="c">${esc(ident)}</div>
+      <div class="c num">${fmtNum(perLoop, 3)}</div>
+      <div class="c num">${fmtNum(n.actual_rows, 0)} / ${fmtNum(n.plan_rows, 0)}</div>
+      <div class="c num">${fmtNum(n.shared_hit, 0)} / ${fmtNum(n.shared_read, 0)}</div>
+      <div class="c num">${fmtNum(n.total_cost, 1)}</div>
+    </div>`;
+  }).join('');
+  $('plan-rows-table').innerHTML = rows;
+  $('table-card').style.display = '';
+}
+
+function renderAIRecs(j) {
+  // Persist the latest analysis so Apply / Re-Analyze can re-use it.
+  if (j && j.ok && Array.isArray(j.recommendations)) {
+    _lastAnalysis = {
+      sql: $('sql').value,
+      host: $('host-select').value,
+      dbname: getDbname(),
+      model: j.model,
+      recs: j.recommendations,
+      ts: Date.now(),
+      iter: (_lastAnalysis?.iter || 0) + (j.is_reanalyze ? 1 : 0),
+    };
+    _appliedRecs = new Set();
+  }
+  if (!j.ok) {
+    $('ai-recs').innerHTML = `<pre style="color:#fca5a5;white-space:pre-wrap">${esc(j.error || 'AI analyze failed')}${j.raw ? '\n\n' + esc(j.raw.slice(0, 1500)) : ''}</pre>`;
+    $('ai-card').style.display = '';
+    return;
+  }
+  // Iteration banner so the user can see "we're on re-analyze #N".
+  const iterBadge = _lastAnalysis
+    ? `<div class="iter-bar"><span class="badge">iteration ${_lastAnalysis.iter}</span>
+         <span>${j.is_reanalyze
+           ? 'post-apply re-analysis — comparing to the previous plan'
+           : 'initial analysis'}</span>
+         <span style="flex:1"></span>
+         <button data-act="reanalyze" style="font-size:0.78rem;padding:0.25rem 0.6rem;
+            border:1px solid #2dd4bf;background:#134e4a;color:#99f6e4;border-radius:4px;cursor:pointer">
+           🔄 Re-Analyze</button>
+       </div>` : '';
+  $('ai-meta').textContent = `model: ${esc(j.model || '?')} &middot; elapsed: ${fmtNum(j.elapsed_s, 1)}s &middot; recommendations: ${(j.recommendations || []).length}`;
+  $('ai-summary').innerHTML = esc(j.summary || '');
+  const recs = j.recommendations || [];
+  if (!recs.length) {
+    $('ai-recs').innerHTML = iterBadge + '<em style="color:#94a3b8">No recommendations returned.</em>';
+  } else {
+    $('ai-recs').innerHTML = iterBadge + recs.map((r, i) => {
+      const sev = (r.severity || 'MEDIUM').toUpperCase();
+      const sql = r.sql ? `<pre class="sql">${esc(r.sql)}</pre>` : '';
+      const gain = r.expected_gain ? `<div class="gain">📈 Expected gain: ${esc(r.expected_gain)}</div>` : '';
+      const hasSql = !!(r.sql && r.sql.trim());
+      const applyBtn = hasSql
+        ? `<button class="apply" data-apply="${i}">✅ Apply on leader</button>`
+        : `<button disabled title="This recommendation has no DDL/SQL to apply">ℹ️ Informational only</button>`;
+      return `<div class="rec-card" id="rec-${i}">
+        <div class="head">
+          <span class="sev ${esc(sev)}">${esc(sev)}</span>
+          <span class="cat">${esc(r.category || '')}</span>
+        </div>
+        <div class="title">${esc(r.title || '')}</div>
+        <div class="rat">${esc(r.rationale || '')}</div>
+        ${gain}
+        ${sql}
+        <div class="actions">${applyBtn}</div>
+      </div>`;
+    }).join('');
+    // Wire up the per-card Apply buttons.
+    $('ai-recs').querySelectorAll('button[data-apply]').forEach(btn => {
+      btn.addEventListener('click', () => applyRecommendation(parseInt(btn.dataset.apply, 10), btn));
+    });
+  }
+  $('ai-card').style.display = '';
+}
+
+// Module-scope state for the iterative tuning loop.
+let _lastAnalysis = null;
+let _appliedRecs = new Set();
+let _compareBefore = null;   // snapshot of plan taken when user clicks "Compare"
+let _compareAfter  = null;   // latest plan after applying
+
+async function applyRecommendation(idx, btn) {
+  if (!_lastAnalysis || !_lastAnalysis.recs[idx]) return;
+  const rec = _lastAnalysis.recs[idx];
+  const card = $('rec-' + idx);
+  if (_appliedRecs.has(idx)) {
+    showStatus(`Recommendation #${idx+1} was already applied in this iteration. ` +
+               `Re-Analyze to see whether the plan improved.`, 'warn');
+    return;
+  }
+  if (!rec.sql || !rec.sql.trim()) {
+    showStatus('This recommendation has no DDL/SQL to apply.', 'warn');
+    return;
+  }
+  btn.disabled = true; btn.textContent = '⏳ Applying…';
+  // Drop any prior result on the card.
+  card.querySelectorAll('.apply-result').forEach(el => el.remove());
+  let r, j;
+  try {
+    r = await fetch('/api/pg/apply', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({
+        sql: rec.sql, host: $('host-select').value, dbname: getDbname(),
+        category: rec.category, title: rec.title,
+      }),
+    });
+  } catch (e) {
+    btn.disabled = false; btn.textContent = '✅ Apply on leader';
+    showStatus('Network error: ' + e, 'err'); return;
+  }
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try { const t = await r.text(); try { j = JSON.parse(t); msg = j.error || j.detail || msg; } catch { msg = `${msg} — ${t.slice(0,200)}`; } } catch {}
+    btn.disabled = false; btn.textContent = '✅ Apply on leader';
+    showStatus(`Apply failed: ${msg}`, 'err');
+    return;
+  }
+  try { j = await r.json(); } catch (e) {
+    btn.disabled = false; btn.textContent = '✅ Apply on leader';
+    showStatus('Bad JSON: ' + e, 'err'); return;
+  }
+  if (!j.ok) {
+    btn.disabled = false; btn.textContent = '✅ Apply on leader';
+    const out = (j.stderr || j.error || 'unknown error').toString();
+    const div = document.createElement('div');
+    div.className = 'apply-result err';
+    div.textContent = `✗ Apply failed (exit ${j.exit_code}): ${out.slice(0, 800)}`;
+    card.appendChild(div);
+    showStatus(`Apply failed: ${j.error || j.stderr || 'unknown'}`, 'err');
+    return;
+  }
+  // Success.
+  _appliedRecs.add(idx);
+  card.classList.add('applied');
+  btn.textContent = '✓ Applied';
+  const div = document.createElement('div');
+  div.className = 'apply-result ok';
+  const stdout = (j.command_tag || j.stdout || 'OK').toString().trim();
+  const elapsed = j.elapsed_s != null ? ` in ${fmtNum(j.elapsed_s, 1)}s` : '';
+  div.textContent = `✓ Applied on ${j.host || ''} (db=${j.dbname})${elapsed}: ${stdout}`;
+  card.appendChild(div);
+  showStatus(`Applied: ${rec.title}\n\nClick "🔄 Re-Analyze" to see the new plan and remaining recommendations.`, 'ok');
+}
+
+async function reanalyze() {
+  if (!_lastAnalysis) {
+    showStatus('Run SQL Tuning Advisor first.', 'warn'); return;
+  }
+  const a = _lastAnalysis;
+  showStatus('Re-analyzing (EXPLAIN + AI on the new state)…');
+  let r, j;
+  try {
+    const url = '/api/pg/reanalyze' + (a.model ? `?model=${encodeURIComponent(a.model)}` : '');
+    r = await fetch(url, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ sql: a.sql, host: a.host, dbname: a.dbname, model: a.model || null }),
+    });
+  } catch (e) {
+    showStatus('Network error: ' + e, 'err'); return;
+  }
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try { const t = await r.text(); try { j = JSON.parse(t); msg = j.error || j.detail || msg; } catch { msg = `${msg} — ${t.slice(0,200)}`; } } catch {}
+    showStatus(`Re-Analyze failed: ${msg}`, 'err'); return;
+  }
+  try { j = await r.json(); } catch (e) { showStatus('Bad JSON: ' + e, 'err'); return; }
+  if (!j.ok) {
+    showStatus(`Re-Analyze failed: ${j.error || j.plan?.error || 'unknown'}`, 'err');
+    return;
+  }
+  // Replace the plan + recs UI with the new iteration.
+  if (j.plan && j.plan.ok) {
+    renderSummary(j.plan);
+    renderTree(j.plan);
+    renderTable(j.plan);
+  }
+  showStatus(`Re-Analyze done in ${fmtNum(j.elapsed_s, 1)}s — iteration ${(a.iter || 0) + 1} of ${(j.recommendations||[]).length} rec(s)`, 'ok');
+  renderAIRecs(j);
+}
+
+async function runExplain() {
+  clearStatus();
+  const sql = getSql();
+  if (!sql) { showStatus('Please paste a SQL statement.', 'warn'); return; }
+  showStatus('Running EXPLAIN ANALYZE…');
+  let r, j;
+  try {
+    r = await fetch('/api/pg/explain', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ sql, host: getHost(), dbname: getDbname() }),
+    });
+  } catch (e) {
+    showStatus('Network error: ' + e, 'err'); return;
+  }
+  if (!r.ok) {
+    // Server returned an error.  Try to parse the body, but be defensive
+    // because FastAPI returns plain "Internal Server Error" when an
+    // unhandled exception bubbles up — that's not JSON.
+    let msg = `HTTP ${r.status}`;
+    try {
+      const txt = await r.text();
+      try { j = JSON.parse(txt); msg = j.error || j.detail || msg; }
+      catch { msg = `${msg} — ${txt.slice(0, 200)}`; }
+    } catch {}
+    showStatus(`EXPLAIN failed: ${msg}\n\nTip: the selected host may be down — switch to the Patroni leader (marked ⭐).`, 'err');
+    return;
+  }
+  try { j = await r.json(); }
+  catch (e) { showStatus('Bad JSON from server: ' + e, 'err'); return; }
+  if (!j.ok) {
+    showStatus(`EXPLAIN failed: ${j.error || 'unknown error'}\n\nTip: DDL requires the Patroni leader. Replicas return "cannot execute in a read-only transaction".`, 'err');
+    return;
+  }
+  showStatus(`EXPLAIN OK on ${j.host_name || j.host} (db=${esc(j.dbname)})`, 'ok');
+  renderSummary(j);
+  renderTree(j);
+  renderTable(j);
+  $('ai-card').style.display = 'none';
+}
+
+async function runAnalyze() {
+  const sql = getSql();
+  if (!sql) { showStatus('Please paste a SQL statement.', 'warn'); return; }
+  $('analyze-btn').disabled = true;
+  showStatus('Running EXPLAIN + SQL Tuning Advisor (first call can take 1-3 min to load the model, subsequent calls 20-40s)…');
+  let r, j;
+  try {
+    const model = getModel();
+    const issue = ($('issue-input')?.value || '').trim();
+    const url = '/api/pg/explain/ai' + (model ? `?model=${encodeURIComponent(model)}` : '');
+    r = await fetch(url, {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ sql, host: getHost(), dbname: getDbname(), model: model || null, issue }),
+    });
+  } catch (e) {
+    showStatus('Network error: ' + e, 'err');
+    $('analyze-btn').disabled = false;
+    return;
+  }
+  if (!r.ok) {
+    let msg = `HTTP ${r.status}`;
+    try {
+      const txt = await r.text();
+      try { j = JSON.parse(txt); msg = j.error || j.detail || msg; }
+      catch { msg = `${msg} — ${txt.slice(0, 200)}`; }
+    } catch {}
+    showStatus(`SQL Tuning Advisor failed: ${msg}\n\nTip: the selected host may be down — switch to the Patroni leader (marked ⭐).`, 'err');
+    $('analyze-btn').disabled = false;
+    return;
+  }
+  try { j = await r.json(); }
+  catch (e) { showStatus('Bad JSON from server: ' + e, 'err'); $('analyze-btn').disabled = false; return; }
+  try {
+    if (!j.plan || !j.plan.ok) {
+      showStatus((j.plan && j.plan.error) || j.error || 'EXPLAIN failed', 'err');
+      $('ai-card').style.display = 'none';
+      return;
+    }
+    showStatus(`EXPLAIN + AI done in ${fmtNum(j.elapsed_s, 1)}s (model=${esc(j.model)})`, 'ok');
+    renderSummary(j.plan);
+    renderTree(j.plan);
+    renderTable(j.plan);
+    renderAIRecs(j);
+  } catch (e) {
+    showStatus('SQL Tuning Advisor failed: ' + e, 'err');
+  } finally {
+    $('analyze-btn').disabled = false;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Compare Before / After  —  takes a snapshot of the current plan, lets the
+// user apply changes, then renders a side-by-side diff (timing, buffers,
+// plan-shape) so the impact of the DDL is visible without trusting the AI.
+// ---------------------------------------------------------------------------
+async function captureBeforeSnapshot() {
+  const sql = getSql();
+  if (!sql) { showStatus('Please paste a SQL statement.', 'warn'); return null; }
+  showStatus('Capturing BEFORE plan snapshot…');
+  let r, j;
+  try {
+    r = await fetch('/api/pg/compare', {
+      method: 'POST', headers: {'Content-Type':'application/json'},
+      body: JSON.stringify({ sql, host: getHost(), dbname: getDbname() }),
+    });
+  } catch (e) { showStatus('Network error: ' + e, 'err'); return null; }
+  if (!r.ok) { showStatus(`BEFORE snapshot failed: HTTP ${r.status}`, 'err'); return null; }
+  try { j = await r.json(); }
+  catch (e) { showStatus('Bad JSON: ' + e, 'err'); return null; }
+  if (!j.ok) { showStatus(`BEFORE snapshot failed: ${j.error || 'unknown'}`, 'err'); return null; }
+  return j;
+}
+
+async function runCompare() {
+  const btn = $('compare-btn');
+  if (btn.dataset.mode !== 'armed') {
+    // First click = arm. Second click = capture then run.
+    const before = await captureBeforeSnapshot();
+    if (!before) return;
+    _compareBefore = before;
+    btn.dataset.mode = 'armed';
+    btn.textContent = '✅ Capture AFTER & Compare';
+    btn.style.background = '#134e4a';
+    btn.style.borderColor = '#2dd4bf';
+    btn.style.color = '#99f6e4';
+    showStatus('BEFORE snapshot locked. Apply DDL/VACUUM/ANALYZE then click again to diff.', 'ok');
+    // Render the BEFORE tree in the compare card so the user can see what's locked.
+    $('compare-card').style.display = '';
+    $('compare-meta').textContent = 'BEFORE snapshot captured — now apply changes and click the button again.';
+    $('compare-metrics').innerHTML = '';
+    $('compare-before-tree').innerHTML = miniTreeHtml(before);
+    $('compare-after-tree').innerHTML = '<em style="color:#94a3b8">apply changes, then click again</em>';
+    $('compare-actions').innerHTML = '';
+    return;
+  }
+  // Second click — capture AFTER, then diff.
+  const after = await captureBeforeSnapshot();
+  if (!after) return;
+  _compareAfter = after;
+  renderCompare();
+  // Reset the button.
+  btn.dataset.mode = '';
+  btn.textContent = '⚖️ Compare Before / After';
+  btn.style.background = '';
+  btn.style.borderColor = '';
+  btn.style.color = '';
+}
+
+function miniTreeHtml(plan) {
+  const nodes = plan.plan || [];
+  if (!nodes.length) return '<em style="color:#94a3b8">empty plan</em>';
+  const childrenOf = {};
+  for (const n of nodes) {
+    const p = n.parent_id || '0';
+    (childrenOf[p] = childrenOf[p] || []).push(n);
+  }
+  function walk(n) {
+    let label = n.node_type || '?';
+    if (n.relation) label += ` <span class="sub">on ${esc(n.schema ? n.schema + '.' : '')}${esc(n.relation)}</span>`;
+    if (n.index_name) label += ` <span class="sub">(${esc(n.index_name)})</span>`;
+    const meta = `<span class="plan-time">${fmtNum(n.actual_time_ms, 3)} ms</span> &middot; <span class="plan-rows">rows ${fmtNum(n.actual_rows, 0)}</span>`;
+    const kids = childrenOf[n.id] || [];
+    return `<div class="plan-node"><span class="lbl">${label}</span> &middot; <span class="sub">${meta}</span>${kids.length ? `<div class="plan-children">${kids.map(walk).join('')}</div>` : ''}</div>`;
+  }
+  return walk(nodes[0]);
+}
+
+function pctDelta(before, after) {
+  if (!before || !after) return null;
+  if (before === 0) return after === 0 ? 0 : null;
+  return ((after - before) / before) * 100;
+}
+
+function fmtPct(p) {
+  if (p == null) return '—';
+  if (p === 0) return '0%';
+  const sign = p > 0 ? '+' : '';
+  const cls = p < 0 ? '#86efac' : (p > 5 ? '#fca5a5' : '#fde68a');
+  return `<span style="color:${cls}">${sign}${p.toFixed(1)}%</span>`;
+}
+
+function renderCompare() {
+  if (!_compareBefore || !_compareAfter) return;
+  const b = _compareBefore, a = _compareAfter;
+  const bs = b.summary || {}, as = a.summary || {};
+  const deltaTime   = pctDelta(bs.total_time_ms, as.total_time_ms);
+  const deltaHit    = pctDelta(bs.shared_hit_total, as.shared_hit_total);
+  const deltaRead   = pctDelta(bs.shared_read_total, as.shared_read_total);
+  const deltaTemp   = pctDelta(bs.temp_written_total, as.temp_written_total);
+  const deltaNodes  = (as.node_count || 0) - (bs.node_count || 0);
+  const root = (a.plan || [])[0] || {};
+  const broot = (b.plan || [])[0] || {};
+  // Find any new/existing index changes by collecting unique index_name from each plan.
+  function indexSet(plan) {
+    const s = new Set();
+    for (const n of (plan.plan || [])) if (n.index_name) s.add(n.schema ? `${n.schema}.${n.index_name}` : n.index_name);
+    return s;
+  }
+  const beforeIdx = indexSet(b);
+  const afterIdx  = indexSet(a);
+  const newIdx = [...afterIdx].filter(x => !beforeIdx.has(x));
+  const droppedIdx = [...beforeIdx].filter(x => !afterIdx.has(x));
+  $('compare-card').style.display = '';
+  $('compare-meta').textContent =
+    `BEFORE: ${fmtNum(bs.total_time_ms, 1)} ms · AFTER: ${fmtNum(as.total_time_ms, 1)} ms  ·  indexes used: BEFORE=${beforeIdx.size}, AFTER=${afterIdx.size}`;
+  const cards = [
+    { lbl: 'Total time',     before: `${fmtNum(bs.total_time_ms, 1)} ms`, after: `${fmtNum(as.total_time_ms, 1)} ms`, delta: fmtPct(deltaTime), good: deltaTime < 0 },
+    { lbl: 'Buffers hit',    before: fmtNum(bs.shared_hit_total, 0),     after: fmtNum(as.shared_hit_total, 0),     delta: fmtPct(deltaHit),  good: deltaHit > 0 },
+    { lbl: 'Buffers read',   before: fmtNum(bs.shared_read_total, 0),    after: fmtNum(as.shared_read_total, 0),    delta: fmtPct(deltaRead), good: deltaRead < 0 },
+    { lbl: 'Temp written',   before: fmtNum(bs.temp_written_total, 0),  after: fmtNum(as.temp_written_total, 0),  delta: fmtPct(deltaTemp), good: deltaTemp < 0 },
+    { lbl: 'Plan nodes',     before: fmtNum(bs.node_count, 0),           after: fmtNum(as.node_count, 0),           delta: (deltaNodes > 0 ? `+${deltaNodes}` : `${deltaNodes}`), good: deltaNodes <= 0 },
+    { lbl: 'Top-level rows', before: fmtNum(broot.actual_rows, 0),       after: fmtNum(root.actual_rows, 0),       delta: '—', good: null },
+  ];
+  $('compare-metrics').innerHTML = cards.map(c => `
+    <div class="metric-card">
+      <div class="lbl">${esc(c.lbl)}</div>
+      <div class="val" style="font-size:1.1rem">${esc(c.after)} <span style="color:#94a3b8;font-size:0.7rem">(was ${esc(c.before)})</span></div>
+      <div class="sub">${c.delta}</div>
+    </div>`).join('');
+  $('compare-before-tree').innerHTML = miniTreeHtml(b);
+  $('compare-after-tree').innerHTML  = miniTreeHtml(a);
+  // Actions: apply catalog changes manually, run ANALYZE, or re-arm for next round.
+  const actions = [];
+  if (newIdx.length) actions.push(`<span style="color:#86efac;font-size:0.78rem">new indexes used: ${newIdx.map(esc).join(', ')}</span>`);
+  if (droppedIdx.length) actions.push(`<span style="color:#fde68a;font-size:0.78rem">dropped indexes used: ${droppedIdx.map(esc).join(', ')}</span>`);
+  actions.push(`<button data-act="compare" style="font-size:0.78rem;padding:0.3rem 0.7rem;border-radius:4px;border:1px solid #fb923c;background:#7c2d12;color:#fed7aa;cursor:pointer">🔁 Re-arm (new BEFORE)</button>`);
+  actions.push(`<button data-act="analyze" style="font-size:0.78rem;padding:0.3rem 0.7rem;border-radius:4px;border:1px solid #2dd4bf;background:#134e4a;color:#99f6e4;cursor:pointer">🎯 Run AI Advisor on AFTER plan</button>`);
+  $('compare-actions').innerHTML = actions.join(' ');
+}
+
+function loadFromQuery() {
+  const sp = new URLSearchParams(location.search);
+  const sql = sp.get('sql');
+  const host = sp.get('host');
+  const db = sp.get('dbname');
+  if (sql) $('sql').value = sql;
+  if (db)  $('dbname').value = db;
+  if (host) {
+    const setWhenReady = () => {
+      const opt = [...$('host-select').options].find(o => o.value === host);
+      if (opt) { $('host-select').value = host; return true; }
+      return false;
+    };
+    if (!setWhenReady()) setTimeout(setWhenReady, 200);
+  }
+  if (sql) runExplain();
+}
+
+document.addEventListener('DOMContentLoaded', async () => {
+  await Promise.all([loadHosts(), loadModels()]);
+  loadFromQuery();
+  document.querySelectorAll('button[data-act]').forEach(b => b.addEventListener('click', () => {
+    const a = b.dataset.act;
+    if (a === 'explain') runExplain();
+    else if (a === 'analyze') runAnalyze();
+    else if (a === 'compare') runCompare();
+    else if (a === 'format') {
+      $('sql').value = $('sql').value.replace(/\s+/g, ' ').trim();
+      toast('Trimmed whitespace.');
+    } else if (a === 'reanalyze') reanalyze();
+  }));
+  // The Re-Analyze button in the iter-bar isn't a data-act button (it's
+  // re-rendered with each recs render), so listen on the AI card too.
+  $('ai-card').addEventListener('click', (ev) => {
+    const t = ev.target.closest('button[data-act="reanalyze"]');
+    if (t) { ev.preventDefault(); reanalyze(); }
+  });
+});
+</script>
+</body>
+</html>

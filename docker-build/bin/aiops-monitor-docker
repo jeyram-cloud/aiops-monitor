@@ -1,0 +1,7 @@
+#!/bin/bash
+# AI-Ops Monitor launcher for container use — logs go to stdout/stderr.
+set -e
+cd /opt/aiops-monitor
+exec ./venv/bin/python -m uvicorn dashboard.app:app \
+  --host 0.0.0.0 --port "${AIOPS_MONITOR_PORT:-9000}" \
+  --log-level info

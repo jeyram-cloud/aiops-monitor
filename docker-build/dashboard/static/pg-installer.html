@@ -1,0 +1,1446 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patroni Cluster Installer · Cluster Manager</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <style>
+        .container { max-width: 1400px; margin: 0 auto; padding: 1.2rem 1.6rem 3rem 1.6rem; }
+        .topbar {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 1.2rem; font-size: 0.88rem; flex-wrap: wrap; gap: 0.5rem;
+        }
+        .topbar a {
+            color: var(--primary); text-decoration: none; padding: 0.5rem 0.9rem;
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            background: var(--panel-2); font-weight: 500;
+            transition: all 0.15s;
+        }
+        .topbar a:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+        /* Header */
+        .header {
+            text-align: center; margin-bottom: 1.6rem; padding: 2rem 1.5rem;
+            background: linear-gradient(135deg, var(--primary), var(--primary-light), var(--accent));
+            border-radius: var(--radius);
+            position: relative; overflow: hidden;
+            color: #fff;
+            box-shadow: var(--shadow);
+        }
+        .header::before {
+            content: ''; position: absolute; top: -50%; left: -50%;
+            width: 200%; height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.08) 1px, transparent 1px);
+            background-size: 28px 28px;
+            animation: drift 22s linear infinite;
+        }
+        @keyframes drift { to { transform: translate(28px, 28px); } }
+        .header h1 {
+            font-size: 2rem; font-weight: 700; position: relative;
+            display: flex; align-items: center; justify-content: center; gap: 0.8rem;
+            color: #fff; margin: 0; letter-spacing: -0.02em;
+        }
+        .header h1 .logo {
+            width: 52px; height: 52px; background: #fff; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; color: var(--primary); font-size: 1.4rem;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+        }
+        .header p { color: rgba(255,255,255,0.92); margin-top: 0.6rem; font-size: 1rem; position: relative; }
+
+        .layout { display: grid; grid-template-columns: 1fr 460px; gap: 1.2rem; }
+        @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            gap: 0.5rem; padding: 0.6rem 1rem; border: 1px solid var(--border);
+            border-radius: var(--radius-sm); font-size: 0.88rem; font-weight: 600;
+            cursor: pointer; transition: all 0.15s; width: auto;
+            background: var(--panel-2); color: var(--text); text-decoration: none;
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn:hover { background: #fff; border-color: var(--primary-light); color: var(--primary); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-primary {
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            color: #fff; border-color: transparent;
+            box-shadow: 0 4px 14px rgba(44, 92, 220, 0.3);
+        }
+        .btn-primary:hover { filter: brightness(1.05); color: #fff; }
+        .btn-success {
+            background: linear-gradient(135deg, var(--ok), #15803d);
+            color: #fff; border-color: transparent;
+        }
+        .btn-success:hover { filter: brightness(1.05); color: #fff; }
+        .btn-warning {
+            background: linear-gradient(135deg, var(--warn), #b45309);
+            color: #fff; border-color: transparent;
+        }
+        .btn-warning:hover { filter: brightness(1.05); color: #fff; }
+        .btn-danger {
+            background: linear-gradient(135deg, var(--err), #b91c1c);
+            color: #fff; border-color: transparent;
+        }
+        .btn-danger:hover { filter: brightness(1.05); color: #fff; }
+        .btn-sm { padding: 0.4rem 0.7rem; font-size: 0.78rem; }
+        .btn-group { display: flex; gap: 0.6rem; flex-wrap: wrap; align-items: center; }
+
+        .command-output {
+            width: 100%; min-height: 380px; max-height: 600px;
+            padding: 1rem 1.1rem; background: #0f172a;
+            border: 1px solid #1e293b; border-radius: var(--radius-sm);
+            color: #a8d8a8;
+            font-family: 'Cascadia Code', 'Fira Code', 'Consolas', monospace;
+            font-size: 0.82rem; line-height: 1.6; resize: vertical; outline: none;
+            box-shadow: var(--shadow-sm);
+            white-space: pre-wrap; word-break: break-word;
+        }
+
+        /* Steps */
+        .steps-list { list-style: none; counter-reset: step; padding: 0; margin: 0; }
+        .steps-list li {
+            counter-increment: step; padding: 0.85rem 1rem 0.85rem 3.4rem;
+            position: relative; margin-bottom: 0.55rem; background: var(--panel-2);
+            border-radius: var(--radius-sm); font-size: 0.88rem;
+            border-left: 3px solid var(--border);
+            transition: all 0.15s;
+            display: flex; align-items: center; gap: 0.6rem;
+        }
+        .steps-list li::before {
+            content: counter(step); position: absolute; left: 0.8rem; top: 50%;
+            transform: translateY(-50%); width: 1.7rem; height: 1.7rem;
+            background: var(--bg-soft); color: var(--muted); border: 1px solid var(--border);
+            border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-size: 0.8rem; font-weight: 700;
+        }
+        .steps-list li .step-body { flex: 1; min-width: 0; }
+        .steps-list li .step-title { font-weight: 600; color: var(--text); }
+        .steps-list li .step-desc { font-size: 0.78rem; color: var(--muted); margin-top: 0.15rem; }
+        .steps-list li .step-actions { display: flex; gap: 0.4rem; flex-shrink: 0; }
+        .steps-list li .step-check { margin-right: 0.2rem; }
+        .steps-list li.running { background: var(--warn-bg); color: var(--warn-fg); border-left-color: var(--warn); }
+        .steps-list li.running::before { background: var(--warn); color: #fff; border-color: var(--warn); }
+        .steps-list li.done { background: var(--ok-bg); color: var(--ok-fg); border-left-color: var(--ok); }
+        .steps-list li.done::before { background: var(--ok); color: #fff; border-color: var(--ok); }
+        .steps-list li.failed { background: var(--err-bg); color: var(--err-fg); border-left-color: var(--err); }
+        .steps-list li.failed::before { background: var(--err); color: #fff; border-color: var(--err); }
+
+        .status-bar {
+            display: flex; align-items: center; gap: 0.6rem; padding: 0.7rem 1rem;
+            border-radius: var(--radius-sm); margin-top: 0.8rem; font-size: 0.85rem;
+            font-weight: 500;
+        }
+        .status-bar.info    { background: var(--info-bg);  border: 1px solid var(--info);  color: var(--info-fg); }
+        .status-bar.success { background: var(--ok-bg);    border: 1px solid var(--ok);    color: var(--ok-fg); }
+        .status-bar.warning { background: var(--warn-bg);  border: 1px solid var(--warn);  color: var(--warn-fg); }
+        .status-bar.error   { background: var(--err-bg);   border: 1px solid var(--err);   color: var(--err-fg); }
+
+        .status-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: currentColor; animation: pulse 2s infinite;
+            flex-shrink: 0;
+        }
+        @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.4; } }
+
+        /* Topology chips */
+        .topo-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 0.8rem; }
+        @media (max-width: 800px) { .topo-grid { grid-template-columns: 1fr; } }
+        .topo-block { padding: 0.7rem 0.9rem; background: var(--panel-2); border-radius: var(--radius-sm); border: 1px solid var(--border); }
+        .topo-block .topo-label { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700; margin-bottom: 0.4rem; }
+        .topo-block .topo-value { font-family: ui-monospace, Menlo, monospace; font-size: 0.92rem; color: var(--text); font-weight: 600; }
+        .topo-block .topo-list { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+        .topo-chip {
+            display: inline-flex; align-items: center; gap: 0.4rem;
+            padding: 0.3rem 0.7rem; background: #fff;
+            border: 1px solid var(--border); border-radius: 999px;
+            font-size: 0.8rem; font-family: ui-monospace, Menlo, monospace; font-weight: 500;
+        }
+        .topo-chip .name { color: var(--primary-dark); font-weight: 700; }
+        .topo-chip .ip   { color: var(--muted); }
+        .topo-chip .role { font-size: 0.65rem; background: var(--info-bg); color: var(--info-fg); padding: 0.05rem 0.4rem; border-radius: 4px; }
+
+        /* Script buttons */
+        .scripts-grid { display: flex; flex-wrap: wrap; gap: 0.5rem; }
+        .script-btn {
+            padding: 0.5rem 0.85rem; background: var(--panel-2);
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            font-size: 0.82rem; font-family: ui-monospace, Menlo, monospace;
+            cursor: pointer; transition: all 0.15s; color: var(--text); font-weight: 500;
+        }
+        .script-btn:hover { background: #fff; border-color: var(--primary-light); color: var(--primary); }
+        .script-btn .size { color: var(--muted); font-size: 0.72rem; margin-left: 0.4rem; }
+
+        /* Modal */
+        .modal {
+            position: fixed; inset: 0; z-index: 200;
+            background: rgba(15, 23, 42, 0.65);
+            display: flex; align-items: center; justify-content: center;
+            padding: 1rem;
+        }
+        .modal[hidden] { display: none !important; }
+        .modal-content {
+            background: #fff; border-radius: var(--radius);
+            max-width: 1000px; width: 100%; max-height: 90vh;
+            display: flex; flex-direction: column; overflow: hidden;
+            box-shadow: var(--shadow-lg);
+        }
+        .modal-header {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 0.9rem 1.2rem; background: var(--panel-2);
+            border-bottom: 1px solid var(--border);
+        }
+        .modal-header h3 { margin: 0; font-size: 0.95rem; color: var(--primary-dark); font-family: ui-monospace, Menlo, monospace; }
+        .modal-close {
+            background: transparent; border: 0; font-size: 1.4rem; color: var(--muted);
+            cursor: pointer; padding: 0.2rem 0.6rem; line-height: 1;
+        }
+        .modal-close:hover { color: var(--err); }
+        .modal-body { padding: 1rem 1.2rem; overflow: auto; flex: 1; background: #f8fafc; }
+        .modal-footer {
+            display: flex; gap: 0.5rem; justify-content: flex-end;
+            padding: 0.8rem 1.2rem; background: var(--panel-2);
+            border-top: 1px solid var(--border);
+        }
+        pre.command-output-modal {
+            background: #0f172a; color: #a8d8a8;
+            padding: 1rem; border-radius: var(--radius-sm);
+            font-family: 'Cascadia Code','Fira Code',Consolas,monospace;
+            font-size: 0.82rem; line-height: 1.6;
+            max-height: 65vh; overflow: auto; white-space: pre;
+        }
+
+        /* Toast */
+        .toast {
+            position: fixed; bottom: 30px; right: 30px;
+            padding: 0.9rem 1.3rem; background: var(--panel);
+            border: 1px solid var(--ok); border-radius: var(--radius-sm);
+            color: var(--ok-fg); font-size: 0.9rem; font-weight: 500;
+            box-shadow: var(--shadow-lg);
+            transform: translateY(100px); opacity: 0;
+            transition: all 0.3s; z-index: 1000;
+        }
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast.error { border-color: var(--err); color: var(--err-fg); }
+
+        .footer { text-align: center; margin-top: 2.5rem; padding: 1.2rem; color: var(--muted); font-size: 0.82rem; }
+        .checkbox-line { display: flex; align-items: center; gap: 0.5rem; }
+        .checkbox-line input { width: auto; }
+        .checkbox-line label {
+            margin: 0; text-transform: none; letter-spacing: 0;
+            font-size: 0.88rem; font-weight: 500; color: var(--text); cursor: pointer;
+        }
+
+        .summary-card {
+            display: none; padding: 1rem 1.1rem;
+            background: linear-gradient(135deg, var(--ok-bg), var(--accent-bg));
+            border: 1px solid var(--ok); border-radius: var(--radius);
+            color: var(--ok-fg); font-weight: 600; margin-top: 0.5rem;
+        }
+        .summary-card.show { display: block; }
+
+        /* cluster.conf editor */
+        .conf-section-title {
+            font-size: 0.7rem; color: var(--muted);
+            text-transform: uppercase; letter-spacing: 0.06em;
+            font-weight: 700; margin-bottom: 0.5rem;
+        }
+        /* spinner + save pulse */
+        .spinner {
+            display: inline-block; width: 12px; height: 12px;
+            border: 2px solid var(--border);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            vertical-align: -2px;
+            animation: spin 0.7s linear infinite;
+            margin-right: 0.4rem;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        #confFormStatus .save-ok {
+            animation: save-pulse 0.6s ease-out;
+        }
+        @keyframes save-pulse {
+            0%   { background: rgba(34,197,94,0.25); }
+            100% { background: transparent; }
+        }
+        #confSubmitBtn { transition: background 0.2s, opacity 0.2s; }
+        #confForm label {
+            display: block; margin-bottom: 0.6rem; font-size: 0.82rem;
+            color: var(--muted); font-weight: 500;
+        }
+        #confForm label input {
+            display: block; margin-top: 0.2rem; width: 100%;
+            padding: 0.45rem 0.6rem; font-size: 0.88rem;
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            background: var(--panel-2); color: var(--text);
+            font-family: 'Cascadia Code','Fira Code',Consolas,monospace;
+        }
+        .conf-rows { display: flex; flex-direction: column; gap: 0.4rem; }
+        .conf-row {
+            display: grid; gap: 0.4rem; align-items: center;
+            grid-template-columns: 1fr 1fr auto;
+        }
+        .conf-row.lb { grid-template-columns: 1fr 1fr 1fr auto; }
+        .conf-row input {
+            padding: 0.45rem 0.6rem; font-size: 0.88rem;
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            background: var(--panel-2); color: var(--text);
+            font-family: 'Cascadia Code','Fira Code',Consolas,monospace;
+        }
+        .conf-row .row-del {
+            background: transparent; border: 1px solid var(--err);
+            color: var(--err-fg); padding: 0.4rem 0.6rem;
+            border-radius: var(--radius-sm); cursor: pointer; font-size: 0.85rem;
+        }
+        .conf-row .row-del:hover { background: var(--err); color: #fff; }
+        .chips-box {
+            display: flex; flex-wrap: wrap; gap: 0.4rem;
+            padding: 0.6rem; background: var(--panel-2);
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+        }
+        .chips-box label {
+            display: inline-flex; align-items: center; gap: 0.35rem;
+            padding: 0.3rem 0.7rem; background: var(--accent-bg);
+            border: 1px solid var(--border); border-radius: 999px;
+            color: var(--accent-fg); font-weight: 600; cursor: pointer;
+            font-size: 0.82rem;
+        }
+        .chips-box label.muted {
+            background: transparent; color: var(--muted);
+            cursor: not-allowed; opacity: 0.55;
+        }
+        .conf-grid-2 {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 1.2rem;
+        }
+        .conf-grid-3 {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.6rem 1rem;
+        }
+        @media (max-width: 900px) {
+            .conf-grid-2, .conf-grid-3 { grid-template-columns: 1fr; }
+        }
+
+        /* Provision cluster card */
+        .provision-row {
+            display: flex; gap: 0.5rem; align-items: center; flex-wrap: wrap;
+        }
+        .provision-row input[type="text"] {
+            flex: 1; min-width: 280px;
+            padding: 0.55rem 0.7rem; font-size: 0.9rem;
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            background: var(--panel-2); color: var(--text);
+            font-family: 'Cascadia Code','Fira Code',Consolas,monospace;
+        }
+        .provision-result {
+            display: none; margin-top: 0.8rem;
+        }
+        .provision-result.show { display: block; }
+        .provision-listing {
+            margin-top: 0.5rem; font-family: monospace; font-size: 0.82rem;
+            background: var(--panel-2); padding: 0.6rem 0.8rem;
+            border-radius: var(--radius-sm); line-height: 1.65;
+            max-height: 200px; overflow: auto;
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <div class="topbar">
+        <a href="/">&larr; Back to VM Monitor</a>
+        <a href="/postgres.html">Postgres Monitor</a>
+        <a href="/failover.html">Failover</a>
+        <a href="/patroni-setup.html">Patroni Setup</a>
+    </div>
+
+    <div class="header">
+        <h1>
+            <span class="logo">Pg</span>
+            Patroni Cluster Installer
+        </h1>
+        <p>Full HA cluster: 6 Patroni nodes + 2 HAProxy + Keepalived VIP &mdash; driven from cluster.conf</p>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- TOP: cluster topology (read-only from cluster.conf)             -->
+    <!-- ============================================================== -->
+    <div class="card">
+        <div class="card-title">
+            Cluster topology
+            <span style="float:right;display:flex;gap:0.5rem;">
+                <button class="btn btn-sm" onclick="reloadAll()">&#x21bb; Reload</button>
+                <button class="btn btn-sm" onclick="viewConf()">&#x1f4c4; View cluster.conf</button>
+            </span>
+        </div>
+        <div class="card-body">
+            <div class="topo-grid" id="topologyGrid">
+                <div class="topo-block">
+                    <div class="topo-label">DB / Patroni nodes</div>
+                    <div class="topo-list" id="topoDb"><span class="status-dot"></span> loading…</div>
+                </div>
+                <div class="topo-block">
+                    <div class="topo-label">etcd nodes (DCS)</div>
+                    <div class="topo-list" id="topoEtcd"><span class="status-dot"></span> loading…</div>
+                </div>
+                <div class="topo-block">
+                    <div class="topo-label">HAProxy / Keepalived</div>
+                    <div class="topo-list" id="topoLb"><span class="status-dot"></span> loading…</div>
+                </div>
+                <div class="topo-block">
+                    <div class="topo-label">VIP write / read</div>
+                    <div class="topo-value" id="topoVip">— : —  /  — : —</div>
+                </div>
+            </div>
+            <div style="margin-top:0.8rem;">
+                <div class="topo-label" style="font-size:0.7rem;color:var(--muted);text-transform:uppercase;letter-spacing:0.06em;font-weight:700;margin-bottom:0.4rem;">Patroni backends (HAProxy target list)</div>
+                <div class="topo-list" id="topoPatroni"><span class="status-dot"></span> loading…</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- PROVISION NEW CLUSTER DIRECTORY (copy Vagrantfile + bundle)     -->
+    <!-- ============================================================== -->
+    <div class="card">
+        <div class="card-title">
+            <span style="display:inline-flex;align-items:center;gap:0.5rem;">
+                <span style="display:inline-block;width:4px;height:18px;background:linear-gradient(180deg,var(--primary),var(--accent));border-radius:2px;"></span>
+                Provision new cluster directory
+            </span>
+            <span style="float:right;font-size:0.72rem;color:var(--muted);font-weight:500;">copies Vagrantfile + vagrant-configs/ from the bundle</span>
+        </div>
+        <div class="card-body">
+            <p style="margin:0 0 0.7rem 0;color:var(--muted);font-size:0.88rem;">
+                Type an absolute path. The dashboard will create that directory and copy
+                <code>Vagrantfile</code>, <code>pglab</code>, <code>pglab_nodes.sh</code>, and
+                <code>vagrant-configs/</code> (cluster.conf + all setup scripts) into it &mdash;
+                so you can spin up a brand-new cluster from that path with
+                <code>vagrant up</code> + <code>bash pglab deploy</code>.
+            </p>
+            <form id="provisionForm" onsubmit="event.preventDefault(); runProvision();" autocomplete="off">
+                <div class="provision-row">
+                    <input type="text" id="provTarget" required
+                           placeholder="/Users/jey/pgvms-prod"
+                           style="flex:1;min-width:280px;">
+                    <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.82rem;color:var(--muted);margin:0;">
+                        <input type="checkbox" id="provOverwrite"> Overwrite
+                    </label>
+                    <button type="submit" class="btn btn-primary">&#128193; Create &amp; Copy</button>
+                    <button type="button" class="btn" onclick="provDefault()">Use default</button>
+                </div>
+            </form>
+            <div id="provResult" class="provision-result"></div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- ACTION BAR: run-all / run-checked / teardown                    -->
+    <!-- ============================================================== -->
+    <div class="card">
+        <div class="card-body">
+            <div class="btn-group">
+                <button class="btn btn-primary" onclick="runAll()">&#x1f680; Run full deploy</button>
+                <button class="btn btn-success" onclick="runChecked()">&#x25a3; Run checked</button>
+                <button class="btn btn-warning btn-sm" onclick="checkAllSteps()">&#x2713; Check all</button>
+                <button class="btn btn-warning btn-sm" onclick="uncheckAllSteps()">&#x2610; Uncheck all</button>
+                <div class="checkbox-line" style="margin-left:auto;">
+                    <input type="checkbox" id="teardownFirst">
+                    <label for="teardownFirst">Start from teardown (rebuild from scratch)</label>
+                </div>
+            </div>
+            <div class="summary-card" id="summaryCard">
+                &#x2705; Full cluster install complete &mdash; 6 Patroni nodes + 2 HAProxy + Keepalived VIP all healthy.
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- MAIN LAYOUT: steps + console                                    -->
+    <!-- ============================================================== -->
+    <div class="layout">
+        <div>
+            <div class="card">
+                <div class="card-title">Install plan (sequenced steps)</div>
+                <div class="card-body">
+                    <ol class="steps-list" id="stepsList">
+                        <li data-step="cluster-deploy">
+                            <input type="checkbox" class="step-check" checked>
+                            <div class="step-body">
+                                <div class="step-title">Cluster deploy</div>
+                                <div class="step-desc"><code>cluster-deploy.sh</code> &mdash; vagrant up + per-VM provisioning</div>
+                            </div>
+                            <div class="step-actions">
+                                <button class="btn btn-sm btn-primary" onclick="runStep('cluster-deploy')">Run</button>
+                            </div>
+                        </li>
+                        <li data-step="common-setup">
+                            <input type="checkbox" class="step-check" checked>
+                            <div class="step-body">
+                                <div class="step-title">Common setup (per-node deps)</div>
+                                <div class="step-desc"><code>common-setup.sh</code> on all 8 VMs (6 DB + 2 HAProxy)</div>
+                            </div>
+                            <div class="step-actions">
+                                <button class="btn btn-sm btn-primary" onclick="runStep('common-setup')">Run</button>
+                            </div>
+                        </li>
+                        <li data-step="etcd">
+                            <input type="checkbox" class="step-check" checked>
+                            <div class="step-body">
+                                <div class="step-title">etcd cluster setup</div>
+                                <div class="step-desc"><code>etcd-setup.sh</code> on postnode1, postnode2, postnode3</div>
+                            </div>
+                            <div class="step-actions">
+                                <button class="btn btn-sm btn-primary" onclick="runStep('etcd')">Run</button>
+                            </div>
+                        </li>
+                        <li data-step="pg">
+                            <input type="checkbox" class="step-check" checked>
+                            <div class="step-body">
+                                <div class="step-title">PostgreSQL + Patroni setup</div>
+                                <div class="step-desc"><code>pg-setup.sh</code> on postnode1..postnode6</div>
+                            </div>
+                            <div class="step-actions">
+                                <button class="btn btn-sm btn-primary" onclick="runStep('pg')">Run</button>
+                            </div>
+                        </li>
+                        <li data-step="haproxy">
+                            <input type="checkbox" class="step-check" checked>
+                            <div class="step-body">
+                                <div class="step-title">HAProxy setup</div>
+                                <div class="step-desc"><code>haproxy-setup.sh</code> on haproxy1, haproxy2</div>
+                            </div>
+                            <div class="step-actions">
+                                <button class="btn btn-sm btn-primary" onclick="runStep('haproxy')">Run</button>
+                            </div>
+                        </li>
+                        <li data-step="keepalived">
+                            <input type="checkbox" class="step-check" checked>
+                            <div class="step-body">
+                                <div class="step-title">Keepalived setup</div>
+                                <div class="step-desc"><code>keepalived-setup.sh</code> on haproxy1, haproxy2</div>
+                            </div>
+                            <div class="step-actions">
+                                <button class="btn btn-sm btn-primary" onclick="runStep('keepalived')">Run</button>
+                            </div>
+                        </li>
+                        <li data-step="verify-cluster">
+                            <input type="checkbox" class="step-check" checked>
+                            <div class="step-body">
+                                <div class="step-title">Verify cluster (Patroni REST API)</div>
+                                <div class="step-desc"><code>curl :8008/cluster</code> + <code>patronictl list</code> on each DB node</div>
+                            </div>
+                            <div class="step-actions">
+                                <button class="btn btn-sm btn-primary" onclick="runStep('verify-cluster')">Run</button>
+                            </div>
+                        </li>
+                        <li data-step="verify-vip">
+                            <input type="checkbox" class="step-check" checked>
+                            <div class="step-body">
+                                <div class="step-title">Verify HAProxy / VIP endpoints</div>
+                                <div class="step-desc"><code>psql -h &lt;VIP&gt; -p 5000/5001</code> through haproxy1</div>
+                            </div>
+                            <div class="step-actions">
+                                <button class="btn btn-sm btn-primary" onclick="runStep('verify-vip')">Run</button>
+                            </div>
+                        </li>
+                    </ol>
+                </div>
+            </div>
+
+            <!-- ========================================================== -->
+            <!-- BOTTOM: provisioning scripts                                -->
+            <!-- ========================================================== -->
+            <div class="card">
+                <div class="card-title">
+                    Provisioning scripts
+                    <span style="float:right;font-size:0.72rem;color:var(--muted);font-weight:500;">copy from /Users/jey/ai-ops-mcp/dashboard/</span>
+                </div>
+                <div class="card-body">
+                    <div class="scripts-grid" id="scriptsGrid">
+                        <span class="status-dot"></span> loading…
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Right side: live console -->
+        <div>
+            <div class="card">
+                <div class="card-title">
+                    Live output
+                    <span id="runBadge" style="margin-left:auto;font-size:0.72rem;background:linear-gradient(135deg,var(--primary),var(--primary-light));color:#fff;padding:0.2rem 0.7rem;border-radius:999px;font-weight:700;">cluster</span>
+                </div>
+                <div class="card-body">
+                    <div id="configSummary" style="display:grid;grid-template-columns:1fr 1fr;gap:0.5rem;margin-bottom:0.8rem;">
+                        <div class="status-bar info"><span class="status-dot"></span> Steps: <strong id="summarySteps">0 / 8</strong></div>
+                        <div class="status-bar info"><span class="status-dot"></span> Last: <strong id="summaryLast">—</strong></div>
+                    </div>
+
+                    <textarea class="command-output" id="outputLog" readonly placeholder="Output will appear here when you run a step..."></textarea>
+
+                    <div class="status-bar info" id="statusBar" style="display:none;">
+                        <span class="status-dot"></span>
+                        <span id="statusText">Idle.</span>
+                    </div>
+
+                    <div class="btn-group" style="margin-top:0.8rem;">
+                        <button class="btn btn-sm" onclick="clearLog()">&#x1f9fd; Clear log</button>
+                        <a class="btn btn-sm btn-danger" href="/failover.html" style="display:inline-flex;align-items:center;gap:0.35rem;">&#x1f500; Failover</a>
+                        <a class="btn btn-sm" href="/patroni-setup.html" style="display:inline-flex;align-items:center;gap:0.35rem;">&#128736; Patroni Setup</a>
+                        <button class="btn btn-sm btn-danger" onclick="teardown()">&#x1f5d1; Teardown</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ============================================================== -->
+    <!-- CLUSTER.CONF EDITOR                                              -->
+    <!-- ============================================================== -->
+    <div class="card">
+        <div class="card-title">
+            cluster.conf editor
+            <span style="float:right;font-size:0.72rem;color:var(--muted);font-weight:500;">
+                writes to <code id="confPathLabel">/Users/jey/ai-ops-mcp/dashboard/cluster.conf</code>
+            </span>
+        </div>
+        <div class="card-body">
+            <form id="confForm" onsubmit="event.preventDefault(); submitConf();" autocomplete="off">
+
+                <div class="conf-section-title">DB / Patroni nodes</div>
+                <div id="confDbNodes" class="conf-rows"></div>
+                <button type="button" class="btn btn-sm" onclick="addDbNode()">+ Add DB node</button>
+
+                <div class="conf-section-title" style="margin-top:1rem;">etcd nodes (subset of DB nodes)</div>
+                <div id="confEtcdChips" class="chips-box"></div>
+
+                <div class="conf-section-title" style="margin-top:1rem;">HAProxy / Keepalived nodes</div>
+                <div id="confLbNodes" class="conf-rows"></div>
+                <button type="button" class="btn btn-sm" onclick="addLbNode()">+ Add LB node</button>
+
+                <div class="conf-grid-2" style="margin-top:1.2rem;">
+                    <div>
+                        <div class="conf-section-title">VIP / shared subnet</div>
+                        <label>VIP write IP
+                            <input type="text" id="vipWrite" placeholder="192.168.50.150">
+                        </label>
+                        <label>VIP read IP
+                            <input type="text" id="vipRead" placeholder="192.168.50.150">
+                        </label>
+                        <label>Write port
+                            <input type="number" id="vipPortWrite" min="1" max="65535">
+                        </label>
+                        <label>Read port
+                            <input type="number" id="vipPortRead" min="1" max="65535">
+                        </label>
+                        <label>Subnet CIDR
+                            <input type="text" id="vipSubnetCidr" placeholder="192.168.50.0/24">
+                        </label>
+                        <label>CIDR length
+                            <input type="text" id="vipCidrLen" placeholder="24">
+                        </label>
+                    </div>
+                    <div>
+                        <div class="conf-section-title">Keepalived</div>
+                        <label>Auth password
+                            <input type="text" id="kvAuth">
+                        </label>
+                        <label>Router ID (VRID)
+                            <input type="text" id="kvRouterId">
+                        </label>
+                        <label>Master priority
+                            <input type="text" id="kvPriorityMaster">
+                        </label>
+                        <label>Backup priority
+                            <input type="text" id="kvPriorityBackup">
+                        </label>
+
+                        <div class="conf-section-title" style="margin-top:1rem;">DB subnet (pg_hba / Vagrantfile)</div>
+                        <label>Subnet CIDR
+                            <input type="text" id="dbSubnetCidr" placeholder="192.168.32.0/16">
+                        </label>
+                    </div>
+                </div>
+
+                <div class="conf-section-title" style="margin-top:1.2rem;">Credentials</div>
+                <div class="conf-grid-3">
+                    <label>Postgres superuser
+                        <input type="text" id="pgSuperuser">
+                    </label>
+                    <label>Superuser password
+                        <input type="text" id="pgSuperuserPassword">
+                    </label>
+                    <label>Replication user
+                        <input type="text" id="pgReplUser">
+                    </label>
+                    <label>Replication password
+                        <input type="text" id="pgReplPassword">
+                    </label>
+                    <label>Admin user
+                        <input type="text" id="pgAdminUser">
+                    </label>
+                    <label>Admin password
+                        <input type="text" id="pgAdminPassword">
+                    </label>
+                    <label>Default database
+                        <input type="text" id="pgDatabase">
+                    </label>
+                    <label>Postgres listen port
+                        <input type="text" id="pgListenPort">
+                    </label>
+                    <label>HAProxy stats user
+                        <input type="text" id="haproxyStatsUser">
+                    </label>
+                    <label>HAProxy stats password
+                        <input type="text" id="haproxyStatsPassword">
+                    </label>
+                    <label>etcd cluster token
+                        <input type="text" id="etcdClusterToken">
+                    </label>
+                    <label>Patroni scope
+                        <input type="text" id="patroniScope">
+                    </label>
+                    <label>Patroni namespace
+                        <input type="text" id="patroniNamespace">
+                    </label>
+                </div>
+
+                <div class="btn-group" style="margin-top:1.2rem;">
+                    <button type="submit" class="btn btn-primary" id="confSubmitBtn">&#x1f4be; Save cluster.conf</button>
+                    <button type="button" class="btn btn-warning btn-sm" onclick="resetConfForm()">&#x21bb; Reset</button>
+                </div>
+                <div id="confFormStatus" style="margin-top:0.6rem;font-size:0.9rem;min-height:1.2rem;"></div>
+            </form>
+        </div>
+    </div>
+
+    <div class="footer">
+        Patroni Cluster Installer &copy; 2025 &mdash; reads <code>/Users/jey/ai-ops-mcp/dashboard/cluster.conf</code>
+    </div>
+</div>
+
+<!-- Modal: cluster.conf / script viewer -->
+<div class="modal" id="scriptModal" hidden>
+    <div class="modal-content">
+        <div class="modal-header">
+            <h3 id="modalScriptName">script.sh</h3>
+            <button class="modal-close" onclick="closeModal()">&#x2715;</button>
+        </div>
+        <div class="modal-body">
+            <pre id="modalScriptBody" class="command-output-modal">loading…</pre>
+        </div>
+        <div class="modal-footer">
+            <span id="modalMeta" style="margin-right:auto;color:var(--muted);font-size:0.78rem;"></span>
+            <button class="btn btn-sm" onclick="copyScript()">&#x1f4cb; Copy</button>
+            <a id="modalDownload" class="btn btn-sm btn-primary" href="#" download>&#x2b07; Download</a>
+        </div>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============================================================
+ *  Patroni Cluster Installer — page logic
+ * ============================================================ */
+
+const STEP_ORDER = [
+    'cluster-deploy', 'common-setup', 'etcd', 'pg',
+    'haproxy', 'keepalived', 'verify-cluster', 'verify-vip',
+];
+
+// STEP_KEYWORDS — match the streamed stdout against these to set step state.
+const STEP_KEYWORDS = STEP_ORDER.map((s, i) => [`[STEP ${i+1}/${STEP_ORDER.length}] ${s}`, s]);
+
+let CURRENT_STEP = null;
+let BUSY = false;
+
+function setStepState(step, st) {
+    const li = document.querySelector(`#stepsList li[data-step="${step}"]`);
+    if (!li) return;
+    li.classList.remove('running', 'done', 'failed');
+    if (st) li.classList.add(st);
+}
+function resetAllSteps() { STEP_ORDER.forEach(s => setStepState(s, null)); }
+function markAllDone()    { STEP_ORDER.forEach(s => setStepState(s, 'done')); }
+
+function setStatus(type, text) {
+    const bar = document.getElementById('statusBar');
+    const txt = document.getElementById('statusText');
+    bar.className = 'status-bar ' + type;
+    txt.textContent = text;
+    bar.style.display = 'flex';
+}
+function clearStatus() { document.getElementById('statusBar').style.display = 'none'; }
+
+function appendLine(text) {
+    const log = document.getElementById('outputLog');
+    // Highlighting for in-flight progress
+    if (CURRENT_STEP) {
+        const li = document.querySelector(`#stepsList li[data-step="${CURRENT_STEP}"]`);
+        if (li) setStepState(CURRENT_STEP, 'running');
+    }
+    const stamp = new Date().toLocaleTimeString();
+    log.value += `[${stamp}] ${text}\n`;
+    log.scrollTop = log.scrollHeight;
+}
+function appendBlock(title, body) {
+    const sep = '─'.repeat(60);
+    appendLine(sep);
+    appendLine(`▶ ${title}`);
+    appendLine(sep);
+    for (const ln of (body || '').split('\n')) appendLine(ln);
+}
+function clearLog() { document.getElementById('outputLog').value = ''; }
+
+function showToast(msg, isError) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.classList.remove('error');
+    if (isError) t.classList.add('error');
+    t.classList.add('show');
+    setTimeout(() => t.classList.remove('show'), 2800);
+}
+
+function setRunBadge(text) {
+    document.getElementById('runBadge').textContent = text || 'cluster';
+}
+
+function updateSummary() {
+    const done = STEP_ORDER.filter(s => {
+        const li = document.querySelector(`#stepsList li[data-step="${s}"]`);
+        return li && li.classList.contains('done');
+    }).length;
+    document.getElementById('summarySteps').textContent = `${done} / ${STEP_ORDER.length}`;
+    document.getElementById('summaryLast').textContent = CURRENT_STEP || '—';
+    if (done === STEP_ORDER.length) {
+        document.getElementById('summaryCard').classList.add('show');
+    } else {
+        document.getElementById('summaryCard').classList.remove('show');
+    }
+}
+
+/* ============================================================
+ *  Topology rendering (from /api/pg/cluster/conf)
+ * ============================================================ */
+
+function renderTopology(c) {
+    const dbEl    = document.getElementById('topoDb');
+    const etcdEl  = document.getElementById('topoEtcd');
+    const lbEl    = document.getElementById('topoLb');
+    const vipEl   = document.getElementById('topoVip');
+    const patEl   = document.getElementById('topoPatroni');
+
+    if (c.error) {
+        const err = `<div class="status-bar error"><span class="status-dot"></span> ${c.error}</div>`;
+        [dbEl, etcdEl, lbEl].forEach(el => el.innerHTML = err);
+        vipEl.textContent = '—';
+        patEl.innerHTML = err;
+        return;
+    }
+
+    dbEl.innerHTML = (c.db_nodes || []).map(n =>
+        `<span class="topo-chip"><span class="role">DB</span><span class="name">${n.name}</span><span class="ip">${n.ip}</span></span>`
+    ).join('') || '<span style="color:var(--muted)">none</span>';
+
+    etcdEl.innerHTML = (c.etcd_nodes || []).map(n =>
+        `<span class="topo-chip"><span class="role" style="background:var(--warn-bg);color:var(--warn-fg);">DCS</span><span class="name">${n}</span></span>`
+    ).join('') || '<span style="color:var(--muted)">none</span>';
+
+    lbEl.innerHTML = (c.lb_nodes || []).map(n =>
+        `<span class="topo-chip"><span class="role" style="background:var(--accent-bg);color:var(--accent-fg);">LB</span><span class="name">${n.name}</span><span class="ip">${n.ip}</span> <span class="role">${n.host}</span></span>`
+    ).join('') || '<span style="color:var(--muted)">none</span>';
+
+    vipEl.innerHTML = `<span class="topo-chip"><span class="role">WRITE</span>${c.vip_write}:${c.vip_port_write}</span>
+                       <span class="topo-chip"><span class="role" style="background:var(--accent-bg);color:var(--accent-fg);">READ</span>${c.vip_read}:${c.vip_port_read}</span>`;
+
+    patEl.innerHTML = (c.patroni_nodes || []).map(p =>
+        `<span class="topo-chip"><span class="role">patroni</span>${p}</span>`
+    ).join('') || '<span style="color:var(--muted)">none</span>';
+}
+
+/* ============================================================
+ *  Script modal
+ * ============================================================ */
+
+function openModal(name, body, meta) {
+    document.getElementById('modalScriptName').textContent = name;
+    document.getElementById('modalScriptBody').textContent = body;
+    document.getElementById('modalMeta').textContent = meta || '';
+    const blob = new Blob([body], {type: 'text/x-shellscript'});
+    const url  = URL.createObjectURL(blob);
+    const a    = document.getElementById('modalDownload');
+    a.href = url;
+    a.download = name;
+    document.getElementById('scriptModal').hidden = false;
+}
+function closeModal() {
+    document.getElementById('scriptModal').hidden = true;
+    const a = document.getElementById('modalDownload');
+    if (a && a.href.startsWith('blob:')) URL.revokeObjectURL(a.href);
+}
+function copyScript() {
+    const txt = document.getElementById('modalScriptBody').textContent;
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(txt).then(
+            () => showToast('✓ Copied to clipboard'),
+            () => fallbackCopy(txt)
+        );
+    } else {
+        fallbackCopy(txt);
+    }
+}
+function fallbackCopy(txt) {
+    const ta = document.createElement('textarea');
+    ta.value = txt;
+    document.body.appendChild(ta);
+    ta.select();
+    try { document.execCommand('copy'); showToast('✓ Copied'); } catch { showToast('Copy failed', true); }
+    document.body.removeChild(ta);
+}
+window.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
+
+/* ============================================================
+ *  Step / script API helpers
+ * ============================================================ */
+
+async function loadConf() {
+    try {
+        const r = await fetch('/api/pg/cluster/conf');
+        const c = await r.json();
+        renderTopology(c);
+        return c;
+    } catch (e) {
+        appendLine('FETCH ERROR (conf): ' + e);
+        return { db_nodes: [], lb_nodes: [], etcd_nodes: [], patroni_nodes: [] };
+    }
+}
+
+async function loadScripts() {
+    const box = document.getElementById('scriptsGrid');
+    try {
+        const r = await fetch('/api/pg/cluster/scripts');
+        const d = await r.json();
+        const all = [...(d.scripts || [])];
+        if (d.teardown) all.push({...d.teardown, name: 'teardown.sh'});
+        if (!all.length) {
+            box.innerHTML = '<span style="color:var(--muted)">no scripts found</span>';
+            return;
+        }
+        box.innerHTML = '';
+        for (const s of all) {
+            const btn = document.createElement('button');
+            btn.className = 'script-btn';
+            const sizeKb = (s.size / 1024).toFixed(1);
+            btn.innerHTML = `&#x1f4c4; ${s.name} <span class="size">${sizeKb}K</span>`;
+            btn.onclick = () => openScript(s.name);
+            box.appendChild(btn);
+        }
+    } catch (e) {
+        box.innerHTML = `<span class="status-bar error"><span class="status-dot"></span> failed to load: ${e}</span>`;
+    }
+}
+
+async function openScript(name) {
+    // Strip "(../)" annotation we added in loadScripts
+    const realName = name.replace(' (../)', '');
+    try {
+        const r = await fetch('/api/pg/cluster/scripts/' + encodeURIComponent(realName));
+        const d = await r.json();
+        if (d.error) { showToast(d.error, true); return; }
+        openModal(d.name, d.body, d.body.split('\n').length + ' lines · ' + d.body.length + ' bytes');
+    } catch (e) {
+        showToast('open failed: ' + e, true);
+    }
+}
+
+function viewConf() {
+    // Use the same modal — fetch /api/pg/cluster/conf and dump the raw text.
+    fetch('/api/pg/cluster/conf').then(r => r.json()).then(c => {
+        openModal('cluster.conf', c.raw || '(empty)', (c.raw || '').split('\n').length + ' lines');
+    }).catch(e => showToast('load failed: ' + e, true));
+}
+
+/* ============================================================
+ *  cluster.conf editor
+ * ============================================================ */
+
+let _conf = null;
+
+function renderConfForm(c) {
+    _conf = c;
+    const dbBox    = document.getElementById('confDbNodes');
+    const etcdBox  = document.getElementById('confEtcdChips');
+    const lbBox    = document.getElementById('confLbNodes');
+    dbBox.innerHTML = '';
+    etcdBox.innerHTML = '';
+    lbBox.innerHTML = '';
+    (c.db_nodes || []).forEach(n => dbBox.appendChild(makeDbRow(n)));
+    (c.lb_nodes || []).forEach(n => lbBox.appendChild(makeLbRow(n)));
+    renderEtcdChips();
+
+    setVal('vipWrite',          c.vip_write || '');
+    setVal('vipRead',           c.vip_read || '');
+    setVal('vipPortWrite',      (c.vip && c.vip.port_write) || 5000);
+    setVal('vipPortRead',       (c.vip && c.vip.port_read)  || 5001);
+    setVal('vipSubnetCidr',     (c.vip && c.vip.subnet_cidr) || '');
+    setVal('vipCidrLen',        (c.vip && c.vip.cidr_len)    || '');
+    setVal('kvAuth',            (c.vip && c.vip.auth)            || '');
+    setVal('kvRouterId',        (c.vip && c.vip.router_id)       || '');
+    setVal('kvPriorityMaster',  (c.vip && c.vip.priority_master) || '');
+    setVal('kvPriorityBackup',  (c.vip && c.vip.priority_backup) || '');
+    setVal('dbSubnetCidr',      (c.db_subnet && c.db_subnet.cidr) || '');
+
+    const creds = c.credentials || {};
+    setVal('pgSuperuser',         creds.pg_superuser         || '');
+    setVal('pgSuperuserPassword', creds.pg_superuser_password|| '');
+    setVal('pgReplUser',          creds.pg_repl_user         || '');
+    setVal('pgReplPassword',      creds.pg_repl_password     || '');
+    setVal('pgAdminUser',         creds.pg_admin_user        || '');
+    setVal('pgAdminPassword',     creds.pg_admin_password    || '');
+    setVal('pgDatabase',          creds.pg_database          || '');
+    setVal('pgListenPort',        creds.pg_listen_port       || '');
+    setVal('haproxyStatsUser',    creds.haproxy_stats_user     || '');
+    setVal('haproxyStatsPassword',creds.haproxy_stats_password || '');
+    setVal('etcdClusterToken',    creds.etcd_cluster_token   || '');
+    setVal('patroniScope',        creds.patroni_scope        || '');
+    setVal('patroniNamespace',    creds.patroni_namespace    || '');
+}
+
+function setVal(id, v) { const el = document.getElementById(id); if (el != null) el.value = v; }
+function getVal(id)     { const el = document.getElementById(id); return el ? el.value.trim() : ''; }
+
+function makeDbRow(n) {
+    const row = document.createElement('div');
+    row.className = 'conf-row';
+    row.innerHTML = `
+        <input type="text" class="db-name" placeholder="postnode1" value="${escapeHtml(n.name || '')}">
+        <input type="text" class="db-ip"   placeholder="192.168.32.170" value="${escapeHtml(n.ip || '')}">
+        <button type="button" class="row-del" title="Remove">&#x2715;</button>`;
+    row.querySelector('.row-del').onclick = () => { row.remove(); renderEtcdChips(); };
+    row.querySelector('.db-name').addEventListener('input', renderEtcdChips);
+    return row;
+}
+function makeLbRow(n) {
+    const row = document.createElement('div');
+    row.className = 'conf-row lb';
+    row.innerHTML = `
+        <input type="text" class="lb-name" placeholder="haproxy1" value="${escapeHtml(n.name || '')}">
+        <input type="text" class="lb-ip"   placeholder="192.168.50.160" value="${escapeHtml(n.ip || '')}">
+        <input type="text" class="lb-host" placeholder="pghaproxy1"     value="${escapeHtml(n.host || '')}">
+        <button type="button" class="row-del" title="Remove">&#x2715;</button>`;
+    row.querySelector('.row-del').onclick = () => row.remove();
+    return row;
+}
+function addDbNode() {
+    document.getElementById('confDbNodes').appendChild(makeDbRow({}));
+    renderEtcdChips();
+}
+function addLbNode() {
+    document.getElementById('confLbNodes').appendChild(makeLbRow({}));
+}
+function renderEtcdChips() {
+    const box = document.getElementById('confEtcdChips');
+    const names = Array.from(document.querySelectorAll('#confDbNodes .db-name'))
+        .map(i => i.value.trim()).filter(Boolean);
+    const etcdList = (_conf && _conf.etcd_nodes) || [];
+    const etcdSet = new Set(etcdList);
+    box.innerHTML = '';
+    if (!names.length) {
+        box.innerHTML = '<span style="color:var(--muted);font-size:0.82rem;">add DB nodes above to pick etcd members</span>';
+        return;
+    }
+    names.forEach(n => {
+        const label = document.createElement('label');
+        const cb = document.createElement('input');
+        cb.type = 'checkbox';
+        cb.value = n;
+        cb.checked = etcdSet.has(n);
+        cb.addEventListener('change', () => {});
+        label.appendChild(cb);
+        label.append(' ' + n);
+        box.appendChild(label);
+    });
+}
+
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => (
+        {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]
+    ));
+}
+
+async function loadConfForm() {
+    try {
+        const r = await fetch('/api/pg/cluster/conf');
+        const c = await r.json();
+        renderConfForm(c);
+    } catch (e) {
+        document.getElementById('confFormStatus').innerHTML =
+            `<span style="color:var(--err)">failed to load cluster.conf: ${escapeHtml(String(e))}</span>`;
+    }
+}
+
+function resetConfForm() { loadConfForm(); }
+
+async function submitConf() {
+    const status = document.getElementById('confFormStatus');
+    const btn    = document.getElementById('confSubmitBtn');
+    const btnTxt = btn.innerHTML;
+    btn.disabled = true;
+    btn.innerHTML = '&#x23f3; Saving…';
+    status.innerHTML = '<span style="color:var(--muted)"><span class="spinner"></span> Saving cluster.conf…</span>';
+
+    const db = Array.from(document.querySelectorAll('#confDbNodes .conf-row')).map(r => ({
+        name: r.querySelector('.db-name').value.trim(),
+        ip:   r.querySelector('.db-ip').value.trim(),
+    })).filter(n => n.name);
+    const lb = Array.from(document.querySelectorAll('#confLbNodes .conf-row')).map(r => ({
+        name: r.querySelector('.lb-name').value.trim(),
+        ip:   r.querySelector('.lb-ip').value.trim(),
+        host: r.querySelector('.lb-host').value.trim(),
+    })).filter(n => n.name);
+    const etcd_nodes = Array.from(document.querySelectorAll('#confEtcdChips input[type=checkbox]'))
+        .filter(cb => cb.checked).map(cb => cb.value);
+
+    const payload = {
+        db_nodes,
+        lb_nodes: lb,
+        etcd_nodes,
+        vip_write: getVal('vipWrite'),
+        vip_read:  getVal('vipRead'),
+        vip: {
+            port_write:      Number(getVal('vipPortWrite')) || 5000,
+            port_read:       Number(getVal('vipPortRead'))  || 5001,
+            subnet_cidr:     getVal('vipSubnetCidr'),
+            cidr_len:        getVal('vipCidrLen'),
+            auth:            getVal('kvAuth'),
+            router_id:       getVal('kvRouterId'),
+            priority_master: getVal('kvPriorityMaster'),
+            priority_backup: getVal('kvPriorityBackup'),
+        },
+        credentials: {
+            pg_superuser:          getVal('pgSuperuser'),
+            pg_superuser_password: getVal('pgSuperuserPassword'),
+            pg_repl_user:          getVal('pgReplUser'),
+            pg_repl_password:      getVal('pgReplPassword'),
+            pg_admin_user:         getVal('pgAdminUser'),
+            pg_admin_password:     getVal('pgAdminPassword'),
+            pg_database:           getVal('pgDatabase'),
+            pg_listen_port:        getVal('pgListenPort'),
+            haproxy_stats_user:    getVal('haproxyStatsUser'),
+            haproxy_stats_password:getVal('haproxyStatsPassword'),
+            etcd_cluster_token:    getVal('etcdClusterToken'),
+            patroni_scope:         getVal('patroniScope'),
+            patroni_namespace:     getVal('patroniNamespace'),
+        },
+        db_subnet: { cidr: getVal('dbSubnetCidr') },
+    };
+    payload.db_nodes = db;   // ensure non-empty rows are honored
+
+    const t0 = performance.now();
+    let r, d, errMsg = null;
+    try {
+        r = await fetch('/api/pg/cluster/conf', {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+        });
+        d = await r.json();
+    } catch (e) {
+        errMsg = String(e);
+    }
+    const elapsed = (performance.now() - t0).toFixed(0);
+
+    if (errMsg) {
+        status.innerHTML = `<span style="color:var(--err);font-weight:600;">&#x26a0; save failed: ${escapeHtml(errMsg)}</span>`;
+        showToast('Save failed', true);
+    } else if (d && d.error) {
+        status.innerHTML = `<span style="color:var(--err);font-weight:600;">&#x26a0; ${escapeHtml(d.error)}</span>`;
+        showToast(d.error, true);
+    } else {
+        const ts = new Date().toLocaleTimeString();
+        status.innerHTML =
+            `<span style="color:var(--ok);font-weight:600;">&#x2705; cluster.conf saved successfully.</span>` +
+            `<span style="color:var(--muted);font-size:0.82rem;margin-left:0.6rem;">(${elapsed} ms &middot; ${ts})</span>`;
+        showToast('✓ cluster.conf saved');
+        renderConfForm(d);
+        loadConf();            // refresh the topology chips above
+        // Keep the form scrolled into view so the success message is visible.
+        document.getElementById('confForm').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+    btn.disabled = false;
+    btn.innerHTML = btnTxt;
+}
+
+/* ============================================================
+ *  Run a single step
+ * ============================================================ */
+
+async function runStep(step) {
+    if (BUSY) { showToast('Another step is already running', true); return; }
+    BUSY = true;
+    CURRENT_STEP = step;
+    setStepState(step, 'running');
+    setRunBadge(step);
+    setStatus('info', `Running ${step}…`);
+    appendLine('');
+    appendLine(`═══ STEP: ${step} ═══`);
+
+    try {
+        const r = await fetch('/api/pg/cluster/install/' + encodeURIComponent(step), { method: 'POST' });
+        const j = await r.json();
+        if (j.error && !j.stdout) {
+            appendLine('ERROR: ' + j.error);
+            setStepState(step, 'failed');
+            setStatus('error', `${step} failed: ${j.error}`);
+            showToast(`${step} failed`, true);
+        } else {
+            if (j.stdout) appendBlock(`${step} (stdout)`, j.stdout);
+            if (j.stderr) appendBlock(`${step} (stderr)`, j.stderr);
+            if (j.exit_code === 0) {
+                setStepState(step, 'done');
+                setStatus('success', `${step} done`);
+                showToast(`✓ ${step} ok`);
+            } else {
+                setStepState(step, 'failed');
+                setStatus('error', `${step} failed (exit ${j.exit_code})`);
+                showToast(`${step} failed`, true);
+            }
+        }
+    } catch (e) {
+        appendLine('FETCH ERROR: ' + e);
+        setStepState(step, 'failed');
+        setStatus('error', `${step} crashed: ${e}`);
+        showToast(`${step} crashed`, true);
+    } finally {
+        BUSY = false;
+        CURRENT_STEP = null;
+        setRunBadge('cluster');
+        updateSummary();
+    }
+}
+
+async function runAll() {
+    if (BUSY) { showToast('Already running', true); return; }
+    const doTear = document.getElementById('teardownFirst').checked;
+    const msg = doTear
+        ? 'Run teardown + full 8-step cluster install? This will destroy the existing cluster.'
+        : 'Run full 8-step cluster install (idempotent)?';
+    if (!confirm(msg)) return;
+
+    BUSY = true;
+    resetAllSteps();
+    clearLog();
+    setStatus('info', doTear ? 'Tearing down first…' : 'Running all steps…');
+    appendLine('─── FULL DEPLOY START ───');
+
+    try {
+        if (doTear) {
+            setRunBadge('teardown');
+            appendLine('═══ TEARDOWN ═══');
+            const r = await fetch('/api/pg/cluster/install/teardown', { method: 'POST' });
+            const j = await r.json();
+            if (j.stdout) appendBlock('teardown (stdout)', j.stdout);
+            if (j.stderr) appendBlock('teardown (stderr)', j.stderr);
+            if (j.exit_code !== 0) {
+                setStatus('error', 'teardown failed; aborting full deploy');
+                showToast('teardown failed; aborting', true);
+                BUSY = false;
+                return;
+            }
+        }
+
+        // Use the per-step endpoint so we can update UI between steps
+        for (const s of STEP_ORDER) {
+            if (BUSY === false) break;   // user cleared
+            setRunBadge(s);
+            setStepState(s, 'running');
+            CURRENT_STEP = s;
+            updateSummary();
+            try {
+                const r = await fetch('/api/pg/cluster/install/' + encodeURIComponent(s), { method: 'POST' });
+                const j = await r.json();
+                if (j.stdout) appendBlock(`${s} (stdout)`, j.stdout);
+                if (j.stderr) appendBlock(`${s} (stderr)`, j.stderr);
+                if (j.exit_code === 0) {
+                    setStepState(s, 'done');
+                    showToast(`✓ ${s} ok`);
+                } else {
+                    setStepState(s, 'failed');
+                    setStatus('error', `${s} failed; stopping full deploy`);
+                    showToast(`${s} failed; stopped`, true);
+                    break;
+                }
+            } catch (e) {
+                appendLine('FETCH ERROR: ' + e);
+                setStepState(s, 'failed');
+                break;
+            }
+        }
+    } finally {
+        BUSY = false;
+        CURRENT_STEP = null;
+        setRunBadge('cluster');
+        const ok = STEP_ORDER.every(s => {
+            const li = document.querySelector(`#stepsList li[data-step="${s}"]`);
+            return li && li.classList.contains('done');
+        });
+        if (ok) {
+            setStatus('success', 'All 8 steps completed — cluster is up.');
+            appendLine('─── FULL DEPLOY COMPLETE ───');
+        } else {
+            const done = STEP_ORDER.filter(s => {
+                const li = document.querySelector(`#stepsList li[data-step="${s}"]`);
+                return li && li.classList.contains('done');
+            }).length;
+            setStatus('warning', `Stopped after ${done}/${STEP_ORDER.length} steps`);
+        }
+        updateSummary();
+    }
+}
+
+async function runChecked() {
+    if (BUSY) { showToast('Already running', true); return; }
+    const checked = [...document.querySelectorAll('#stepsList .step-check:checked')]
+        .map(cb => cb.closest('li').dataset.step);
+    if (!checked.length) { showToast('No steps checked', true); return; }
+    if (!confirm(`Run ${checked.length} checked step(s)?\n  ${checked.join('\n  ')}`)) return;
+
+    BUSY = true;
+    setStatus('info', `Running ${checked.length} checked step(s)…`);
+    try {
+        for (const s of checked) {
+            setRunBadge(s);
+            setStepState(s, 'running');
+            CURRENT_STEP = s;
+            updateSummary();
+            try {
+                const r = await fetch('/api/pg/cluster/install/' + encodeURIComponent(s), { method: 'POST' });
+                const j = await r.json();
+                if (j.stdout) appendBlock(`${s} (stdout)`, j.stdout);
+                if (j.stderr) appendBlock(`${s} (stderr)`, j.stderr);
+                if (j.exit_code === 0) {
+                    setStepState(s, 'done');
+                    showToast(`✓ ${s}`);
+                } else {
+                    setStepState(s, 'failed');
+                    showToast(`${s} failed`, true);
+                    break;
+                }
+            } catch (e) {
+                appendLine('FETCH ERROR: ' + e);
+                setStepState(s, 'failed');
+                break;
+            }
+        }
+    } finally {
+        BUSY = false;
+        CURRENT_STEP = null;
+        setRunBadge('cluster');
+        updateSummary();
+    }
+}
+
+async function teardown() {
+    if (BUSY) { showToast('Already running', true); return; }
+    if (!confirm('Run teardown.sh? This will vagrant destroy the cluster.')) return;
+    BUSY = true;
+    setStatus('warning', 'Tearing down…');
+    setRunBadge('teardown');
+    appendLine('═══ TEARDOWN ═══');
+    try {
+        const r = await fetch('/api/pg/cluster/install/teardown', { method: 'POST' });
+        const j = await r.json();
+        if (j.stdout) appendBlock('teardown (stdout)', j.stdout);
+        if (j.stderr) appendBlock('teardown (stderr)', j.stderr);
+        if (j.exit_code === 0) {
+            setStatus('success', 'Teardown complete');
+            showToast('✓ teardown done');
+            resetAllSteps();
+        } else {
+            setStatus('error', `teardown failed (exit ${j.exit_code})`);
+            showToast('teardown failed', true);
+        }
+    } catch (e) {
+        setStatus('error', 'teardown crashed: ' + e);
+        showToast('teardown crashed', true);
+    } finally {
+        BUSY = false;
+        setRunBadge('cluster');
+        updateSummary();
+    }
+}
+
+function checkAllSteps() {
+    document.querySelectorAll('#stepsList .step-check').forEach(cb => cb.checked = true);
+}
+function uncheckAllSteps() {
+    document.querySelectorAll('#stepsList .step-check').forEach(cb => cb.checked = false);
+}
+
+async function reloadAll() {
+    await Promise.all([loadConf(), loadScripts()]);
+    showToast('✓ reloaded');
+}
+
+/* ============================================================
+ *  Provision new cluster directory
+ * ============================================================ */
+function provDefault() {
+    document.getElementById('provTarget').value = '/Users/jey/pgvms-new';
+}
+async function runProvision() {
+    const target   = document.getElementById('provTarget').value.trim();
+    const overwrite = document.getElementById('provOverwrite').checked;
+    if (!target) return showToast('Enter a target directory', true);
+
+    const box = document.getElementById('provResult');
+    box.classList.add('show');
+    box.innerHTML = '<div class="status-bar info"><span class="status-dot"></span> copying bundle…</div>';
+
+    try {
+        const r = await fetch('/api/pg/pglab/provision', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ target_dir: target, overwrite })
+        });
+        const data = await r.json();
+        if (data.error) {
+            const existing = data.existing
+                ? `<div class="provision-listing">${data.existing.join('\n')}</div>`
+                : '';
+            box.innerHTML =
+                `<div class="status-bar error"><span class="status-dot"></span> ${data.error}</div>${existing}` +
+                (data.hint ? `<div style="font-size:0.82rem;color:var(--muted);margin-top:0.4rem;">${data.hint}</div>` : '');
+            showToast('Provision failed', true);
+            return;
+        }
+        const listing = (data.listing || []).map(it => {
+            const ico = it.kind === 'dir' ? '📁' : '📄';
+            const sz  = it.kind === 'file' ? ` <span style="color:var(--muted);">(${it.size} bytes)</span>` : '';
+            return `<div>${ico} <code>${it.name}</code>${sz}</div>`;
+        }).join('');
+        box.innerHTML = `
+            <div class="status-bar success"><span class="status-dot"></span> Bundle copied to <code>${data.target_dir}</code></div>
+            <div style="margin-top:0.5rem;font-size:0.85rem;color:var(--muted);">Files copied: <strong>${(data.copied || []).join(', ')}</strong></div>
+            <div class="provision-listing">${listing}</div>
+            <div style="margin-top:0.7rem;font-size:0.85rem;color:var(--muted);">Next steps:</div>
+            <pre style="margin-top:0.3rem;background:#0f172a;color:#a8d8a8;padding:0.6rem 0.8rem;border-radius:var(--radius-sm);font-family:'Cascadia Code','Fira Code',Consolas,monospace;font-size:0.8rem;line-height:1.6;overflow:auto;">${(data.next_steps || []).join('\n')}</pre>
+        `;
+        showToast('Bundle copied');
+    } catch (e) {
+        box.innerHTML = `<div class="status-bar error"><span class="status-dot"></span> ${e}</div>`;
+        showToast('Provision failed', true);
+    }
+}
+
+/* ============================================================
+ *  Boot
+ * ============================================================ */
+loadConf();
+loadScripts();
+updateSummary();
+loadConfForm();
+</script>
+</body>
+</html>

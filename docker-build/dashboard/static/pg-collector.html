@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>pg_collector Report — AWS Labs</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <style>
+    .pgc-layout { display: grid; grid-template-columns: 320px 1fr; min-height: calc(100vh - 70px); }
+    .pgc-side   { background: var(--panel); border-right: 1px solid var(--border);
+                  padding: 1rem 0.8rem; overflow-y: auto; max-height: calc(100vh - 70px); }
+    .pgc-side h2 { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.05em;
+                   color: var(--muted); margin: 1.1rem 0 0.4rem 0; padding-left: 0.6rem; }
+    .pgc-side h2:first-child { margin-top: 0; }
+    .pgc-tab {
+      display: flex; align-items: center; gap: 0.5rem;
+      padding: 0.5rem 0.7rem; border-radius: 8px;
+      color: var(--text-2); font-size: 0.86rem; cursor: pointer;
+      border: 1px solid transparent;
+    }
+    .pgc-tab:hover  { background: var(--bg-soft); color: var(--text); }
+    .pgc-tab.active { background: linear-gradient(135deg, rgba(44,92,220,0.10), rgba(13,148,136,0.10));
+                      color: var(--primary-dark); border-color: rgba(44,92,220,0.25); font-weight: 600; }
+    .pgc-tab .ic     { font-size: 1rem; width: 22px; text-align: center; }
+    .pgc-tab .badge  { margin-left: auto; font-size: 0.7rem; color: var(--muted);
+                       background: var(--bg-soft); padding: 0.1rem 0.4rem; border-radius: 6px; }
+    .pgc-main  { padding: 1.4rem 1.6rem; overflow-x: auto; }
+    .pgc-meta  { display: flex; gap: 0.6rem; align-items: center; flex-wrap: wrap; margin-bottom: 1rem; }
+    .pgc-meta label { font-size: 0.8rem; color: var(--muted); margin-right: 0.3rem; }
+    .pgc-meta select, .pgc-meta input {
+      font: inherit; font-size: 0.85rem;
+      padding: 0.4rem 0.55rem; border: 1px solid var(--border);
+      background: var(--panel); color: var(--text); border-radius: 6px;
+    }
+    .pgc-meta button {
+      font: inherit; font-size: 0.85rem;
+      padding: 0.4rem 0.9rem; border: 0; border-radius: 6px;
+      background: var(--primary); color: #fff; cursor: pointer;
+    }
+    .pgc-meta button:hover { background: var(--primary-dark); }
+    .pgc-title { display: flex; align-items: baseline; gap: 0.6rem; margin: 0 0 0.4rem 0; }
+    .pgc-title h1 { font-size: 1.4rem; color: var(--primary-dark); margin: 0; }
+    .pgc-title .stmt { color: var(--muted); font-size: 0.8rem; }
+    .pgc-result table { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+    .pgc-result th, .pgc-result td {
+      padding: 0.45rem 0.6rem; border-bottom: 1px solid var(--border);
+      text-align: left; vertical-align: top;
+    }
+    .pgc-result th { background: var(--bg-soft); color: var(--text-2);
+                     text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.05em; }
+    .pgc-result tbody tr:hover { background: rgba(44,92,220,0.04); }
+    .pgc-result pre  { background: #0b1220; color: #cbd5e1; padding: 0.8rem 0.9rem;
+                       border-radius: 8px; max-height: 480px; overflow: auto; font-size: 0.78rem;
+                       white-space: pre-wrap; word-break: break-all; }
+    .pgc-empty { padding: 1rem 1.1rem; background: var(--bg-soft); border: 1px solid var(--border);
+                 border-radius: 8px; color: var(--muted); }
+    .pgc-error { padding: 0.8rem 0.9rem; background: rgba(185,28,28,0.06);
+                 border: 1px solid rgba(185,28,28,0.25); border-radius: 8px; color: var(--err); }
+    .pgc-pager { display: flex; gap: 0.3rem; margin: 0.6rem 0 0.8rem 0; flex-wrap: wrap; }
+    .pgc-pager .pg { padding: 0.25rem 0.55rem; border: 1px solid var(--border); border-radius: 6px;
+                     background: var(--panel); color: var(--text-2); cursor: pointer; font-size: 0.78rem; }
+    .pgc-pager .pg:hover  { background: var(--bg-soft); }
+    .pgc-pager .pg.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+    .pgc-meta .ai-btn { background: linear-gradient(135deg, #6d28d9, #0d9488); }
+    .pgc-meta .ai-btn:hover { background: linear-gradient(135deg, #5b21b6, #0f766e); }
+    .pgc-ai-section h2 { font-size: 1.05rem; color: var(--primary-dark);
+                         margin: 1.2rem 0 0.4rem 0; padding-bottom: 0.3rem;
+                         border-bottom: 1px solid var(--border); }
+    .pgc-ai-section h2 .count { font-size: 0.78rem; color: var(--muted);
+                                font-weight: normal; margin-left: 0.4rem; }
+    .pgc-ai-section .lede { color: var(--text-2); line-height: 1.55;
+                            white-space: pre-wrap; font-size: 0.9rem; margin: 0.2rem 0 0.4rem 0; }
+    .pgc-ai-card { border: 1px solid var(--border); border-radius: 8px;
+                   padding: 0.7rem 0.9rem; margin: 0.4rem 0;
+                   background: var(--panel); }
+    .pgc-ai-card .lvl { display: inline-block; font-size: 0.7rem; font-weight: 700;
+                        text-transform: uppercase; letter-spacing: 0.05em;
+                        padding: 0.15rem 0.45rem; border-radius: 4px; margin-right: 0.4rem; }
+    .pgc-ai-card .lvl.crit { background: rgba(185,28,28,0.12); color: #b91c1c; }
+    .pgc-ai-card .lvl.warn { background: rgba(217,119,6,0.14); color: #b45309; }
+    .pgc-ai-card .lvl.ok   { background: rgba(22,163,74,0.12); color: #15803d; }
+    .pgc-ai-card .title   { font-weight: 600; color: var(--text); margin-right: 0.3rem; }
+    .pgc-ai-card .detail  { color: var(--text-2); font-size: 0.86rem; margin-top: 0.2rem;
+                            white-space: pre-wrap; line-height: 1.5; }
+    .pgc-ai-card .where   { display: inline-block; font-size: 0.72rem; color: var(--muted);
+                            background: var(--bg-soft); padding: 0.1rem 0.4rem;
+                            border-radius: 4px; margin-top: 0.3rem; }
+    .pgc-ai-meta { display: flex; gap: 0.6rem; flex-wrap: wrap; font-size: 0.78rem;
+                   color: var(--muted); margin-bottom: 0.6rem; }
+    .pgc-ai-meta .pill { background: var(--bg-soft); border: 1px solid var(--border);
+                          padding: 0.15rem 0.5rem; border-radius: 999px; }
+    .pgc-ai-empty { padding: 0.5rem 0.7rem; color: var(--muted); font-size: 0.86rem; }
+    .spinner   { width: 22px; height: 22px; border: 3px solid var(--border);
+                 border-top-color: var(--primary); border-radius: 50%;
+                 animation: pgc-spin 0.9s linear infinite; display: inline-block; vertical-align: middle; }
+    @keyframes pgc-spin { to { transform: rotate(360deg); } }
+    @media (max-width: 900px) { .pgc-layout { grid-template-columns: 1fr; } .pgc-side { max-height: none; } }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <h1>🗂️ pg_collector Report</h1>
+    <nav>
+      <a class="navlink" href="/">🏠 Dashboard</a>
+      <a class="navlink" href="/postgres.html">🐘 PostgreSQL Manager</a>
+      <a class="navlink" href="/pg-reports.html">📊 PG Reports</a>
+      <a class="navlink" href="/backup.html">💾 Backup &amp; Recovery</a>
+    <a class="navlink" href="/backup-reports.html">📊 Backup Reports</a>
+    </nav>
+  </header>
+
+  <div class="pgc-layout">
+    <aside class="pgc-side">
+      <h2>Host &amp; Database</h2>
+      <div style="display:flex; gap:0.4rem; flex-direction:column; padding: 0 0.6rem;">
+        <label class="muted" style="font-size:0.78rem">Host</label>
+        <select id="pgc-host"><option>loading…</option></select>
+        <label class="muted" style="font-size:0.78rem; margin-top:0.4rem">Database</label>
+        <select id="pgc-db"><option>postgres</option></select>
+        <label class="muted" style="font-size:0.78rem; margin-top:0.4rem">Schema</label>
+        <select id="pgc-schema"><option value="">— all —</option></select>
+      </div>
+      <h2>Sections (54)</h2>
+      <div id="pgc-sections">
+        <div class="pgc-empty">Loading sections…</div>
+      </div>
+    </aside>
+
+    <main class="pgc-main">
+      <div class="pgc-meta">
+        <button id="pgc-run">▶ Run</button>
+        <button id="pgc-ai" class="ai-btn" title="Run every section and ask Ollama for a single consolidated risk report">✨ AI Analyze</button>
+        <span id="pgc-status" class="muted">pick a section on the left</span>
+      </div>
+      <div id="pgc-result" class="pgc-result">
+        <div class="pgc-empty">Select a section to see its first statement. Some sections have multiple statements — use the pager under the title. Or hit <b>✨ AI Analyze</b> for a full health report.</div>
+      </div>
+    </main>
+  </div>
+
+  <script src="/static/pg-collector.js"></script>
+</body>
+</html>

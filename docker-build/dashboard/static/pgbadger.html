@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>pgBadger Reports - PostgreSQL Analytics</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/postgres.css" />
+  <style>
+    .report-nav {
+      display: flex;
+      gap: 0.5rem;
+      flex-wrap: wrap;
+      margin-bottom: 1rem;
+      padding: 0.8rem;
+      background: var(--panel);
+      border-radius: var(--radius);
+      border: 1px solid var(--border);
+    }
+    .report-nav button {
+      padding: 0.5rem 1rem;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.85rem;
+      transition: all 0.2s;
+    }
+    .report-nav button:hover {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+    }
+    .report-nav button.active {
+      background: var(--primary);
+      color: #fff;
+      border-color: var(--primary);
+      font-weight: 600;
+    }
+    .report-section {
+      display: none;
+      animation: fadeIn 0.3s ease;
+    }
+    .report-section.active {
+      display: block;
+    }
+    @keyframes fadeIn {
+      from { opacity: 0; transform: translateY(5px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .stat-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 0.8rem;
+      margin-bottom: 1rem;
+    }
+    .stat-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1rem;
+      text-align: center;
+    }
+    .stat-card .value {
+      font-size: 1.8rem;
+      font-weight: 700;
+      color: var(--primary);
+      margin: 0.3rem 0;
+    }
+    .stat-card .label {
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
+    .query-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.85rem;
+      margin-top: 0.5rem;
+    }
+    .query-table th,
+    .query-table td {
+      padding: 0.5rem;
+      text-align: left;
+      border-bottom: 1px solid var(--border);
+    }
+    .query-table th {
+      background: var(--panel);
+      font-weight: 600;
+      position: sticky;
+      top: 0;
+    }
+    .query-table tr:hover {
+      background: rgba(88, 166, 255, 0.05);
+    }
+    .query-text {
+      font-family: 'Monaco', 'Consolas', monospace;
+      font-size: 0.8rem;
+      white-space: pre-wrap;
+      word-break: break-all;
+      max-width: 600px;
+      background: var(--bg);
+      padding: 0.4rem;
+      border-radius: 3px;
+    }
+    .badge {
+      display: inline-block;
+      padding: 0.2rem 0.5rem;
+      border-radius: 3px;
+      font-size: 0.75rem;
+      font-weight: 600;
+    }
+    .badge-success { background: #22c55e; color: #fff; }
+    .badge-warning { background: #f59e0b; color: #fff; }
+    .badge-danger { background: #ef4444; color: #fff; }
+    .badge-info { background: #3b82f6; color: #fff; }
+    .progress-bar {
+      width: 100%;
+      height: 8px;
+      background: var(--bg);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 0.3rem;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary), var(--primary-light));
+      transition: width 0.3s ease;
+    }
+    .loading-overlay {
+      position: fixed;
+      top: 0; left: 0; right: 0; bottom: 0;
+      background: rgba(0,0,0,0.7);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      z-index: 1000;
+    }
+    .loading-overlay.active {
+      display: flex;
+    }
+    .spinner {
+      width: 50px;
+      height: 50px;
+      border: 4px solid var(--border);
+      border-top-color: var(--primary);
+      border-radius: 50%;
+      animation: spin 1s linear infinite;
+    }
+    @keyframes spin {
+      to { transform: rotate(360deg); }
+    }
+    .server-header {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      margin-bottom: 1.5rem;
+      padding: 1rem;
+      background: linear-gradient(135deg, var(--primary), var(--primary-dark));
+      color: #fff;
+      border-radius: var(--radius);
+    }
+    .server-header h2 {
+      margin: 0;
+      font-size: 1.4rem;
+    }
+    .server-header select {
+      padding: 0.5rem 1rem;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.3);
+      background: rgba(255,255,255,0.1);
+      color: #fff;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+    .server-header select option {
+      background: var(--bg);
+      color: var(--text);
+    }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>📊 pgBadger Reports</h1>
+    <h2>Navigation</h2>
+    <a class="navlink" href="/">← Back to VM Monitor</a>
+    <a class="navlink" href="/postgres.html">🐘 PostgreSQL Manager</a>
+    <a class="navlink" href="/redis.html">🗄️ Redis Monitor</a>
+    
+    <h2>Target Server</h2>
+    <div class="host-picker">
+      <select id="server-select"><option>loading…</option></select>
+    </div>
+    
+    <h2>Actions</h2>
+    <button data-act="generate">🔄 Generate Reports</button>
+    <button data-act="auto" id="auto-btn">⏱ Auto-refresh: OFF</button>
+    <p class="hint">Auto-refresh: <strong>60s</strong><br/>Last update: <span id="last-updated">—</span></p>
+  </aside>
+
+  <main>
+    <header>
+      <h2>pgBadger-Style PostgreSQL Analytics</h2>
+      <span id="status" class="status idle">idle</span>
+    </header>
+
+    <div class="server-header">
+      <h2>📈 Server: <span id="server-name">—</span></h2>
+      <select id="quick-server-select">
+        <option value="">Select a server…</option>
+      </select>
+    </div>
+
+    <nav class="report-nav">
+      <button data-report="overview" class="active">📋 Overview</button>
+      <button data-report="queries">🔍 Queries</button>
+      <button data-report="connections">🔗 Connections</button>
+      <button data-report="locks">🔒 Locks</button>
+      <button data-report="tables">📊 Tables</button>
+      <button data-report="indexes">📑 Indexes</button>
+      <button data-report="maintenance">🛠️ Maintenance</button>
+      <button data-report="replication">🔁 Replication</button>
+    </nav>
+
+    <!-- OVERVIEW REPORT -->
+    <section id="report-overview" class="report-section active">
+      <div class="card">
+        <div class="card-title">General Statistics</div>
+        <div class="card-body" id="overview-stats">
+          <em>Click "Generate Reports" to load data</em>
+        </div>
+      </div>
+      <div class="stat-grid" id="overview-grid" style="margin-top: 1rem"></div>
+    </section>
+
+    <!-- QUERIES REPORT -->
+    <section id="report-queries" class="report-section">
+      <div class="grid">
+        <div class="card">
+          <div class="card-title">Slowest Queries</div>
+          <div class="card-body" id="queries-slowest">
+            <em>Loading…</em>
+          </div>
+        </div>
+        <div class="card">
+          <div class="card-title">Most Frequent Queries</div>
+          <div class="card-body" id="queries-frequent">
+            <em>Loading…</em>
+          </div>
+        </div>
+      </div>
+      <div class="card" style="margin-top: 1rem">
+        <div class="card-title">Highest I/O Load Queries</div>
+        <div class="card-body" id="queries-io">
+          <em>Loading…</em>
+        </div>
+      </div>
+    </section>
+
+    <!-- CONNECTIONS REPORT -->
+    <section id="report-connections" class="report-section">
+      <div class="stat-grid" id="conn-grid"></div>
+      <div class="grid">
+        <div class="card">
+          <div class="card-title">Connections by Database</div>
+          <div class="card-body" id="conn-by-db"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Connections by User</div>
+          <div class="card-body" id="conn-by-user"></div>
+        </div>
+      </div>
+      <div class="card" style="margin-top: 1rem">
+        <div class="card-title">Longest Running Queries</div>
+        <div class="card-body" id="conn-longest"></div>
+      </div>
+    </section>
+
+    <!-- LOCKS REPORT -->
+    <section id="report-locks" class="report-section">
+      <div class="card">
+        <div class="card-title">Current Locks</div>
+        <div class="card-body" id="locks-current">
+          <em>Loading…</em>
+        </div>
+      </div>
+      <div class="card" style="margin-top: 1rem">
+        <div class="card-title">Blocking Sessions</div>
+        <div class="card-body" id="locks-blocking">
+          <em>Loading…</em>
+        </div>
+      </div>
+    </section>
+
+    <!-- TABLES REPORT -->
+    <section id="report-tables" class="report-section">
+      <div class="grid">
+        <div class="card">
+          <div class="card-title">Largest Tables</div>
+          <div class="card-body" id="tables-size"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Most Scanned Tables</div>
+          <div class="card-body" id="tables-scans"></div>
+        </div>
+      </div>
+      <div class="grid" style="margin-top: 1rem">
+        <div class="card">
+          <div class="card-title">Tables Needing Vacuum</div>
+          <div class="card-body" id="tables-vacuum"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Temp Files Usage</div>
+          <div class="card-body" id="tables-temp"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- INDEXES REPORT -->
+    <section id="report-indexes" class="report-section">
+      <div class="card">
+        <div class="card-title">Index Usage Statistics</div>
+        <div class="card-body" id="indexes-usage">
+          <em>Loading…</em>
+        </div>
+      </div>
+      <div class="grid" style="margin-top: 1rem">
+        <div class="card">
+          <div class="card-title">Unused Indexes</div>
+          <div class="card-body" id="indexes-unused"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">Potential Missing Indexes</div>
+          <div class="card-body" id="indexes-missing"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- MAINTENANCE REPORT -->
+    <section id="report-maintenance" class="report-section">
+      <div class="card">
+        <div class="card-title">Vacuum & Analyze Statistics</div>
+        <div class="card-body" id="maint-vacuum">
+          <em>Loading…</em>
+        </div>
+      </div>
+      <div class="grid" style="margin-top: 1rem">
+        <div class="card">
+          <div class="card-title">Background Writer</div>
+          <div class="card-body" id="maint-bgwriter"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">WAL Statistics</div>
+          <div class="card-body" id="maint-wal"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- REPLICATION REPORT -->
+    <section id="report-replication" class="report-section">
+      <div class="card">
+        <div class="card-title">Replication Status</div>
+        <div class="card-body" id="repl-status">
+          <em>Loading…</em>
+        </div>
+      </div>
+      <div class="grid" style="margin-top: 1rem">
+        <div class="card">
+          <div class="card-title">Replication Slots</div>
+          <div class="card-body" id="repl-slots"></div>
+        </div>
+        <div class="card">
+          <div class="card-title">WAL Receiver</div>
+          <div class="card-body" id="repl-receiver"></div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div class="loading-overlay" id="loading">
+    <div class="spinner"></div>
+  </div>
+
+  <button id="scroll-top-btn" title="Back to top">↑ Top</button>
+
+  <script src="/static/pgbadger_reports.js"></script>
+</body>
+</html>

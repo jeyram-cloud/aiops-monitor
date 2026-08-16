@@ -1,0 +1,950 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patroni Setup · Cluster Hub</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <style>
+        .container { max-width: 1500px; margin: 0 auto; padding: 1.2rem 1.6rem 3rem 1.6rem; }
+        .topbar {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 1.2rem; font-size: 0.88rem; flex-wrap: wrap; gap: 0.5rem;
+        }
+        .topbar a {
+            color: var(--primary); text-decoration: none; padding: 0.5rem 0.9rem;
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            background: var(--panel-2); font-weight: 500;
+            transition: all 0.15s;
+        }
+        .topbar a:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+        .topbar a.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+        .header {
+            text-align: center; margin-bottom: 1.6rem; padding: 2rem 1.5rem;
+            background: linear-gradient(135deg, var(--primary), var(--primary-light), var(--accent));
+            border-radius: var(--radius);
+            position: relative; overflow: hidden;
+            color: #fff;
+            box-shadow: var(--shadow);
+        }
+        .header::before {
+            content: ''; position: absolute; top: -50%; left: -50%;
+            width: 200%; height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.08) 1px, transparent 1px);
+            background-size: 28px 28px;
+            animation: drift 22s linear infinite;
+        }
+        @keyframes drift { to { transform: translate(28px, 28px); } }
+        .header h1 {
+            font-size: 2rem; font-weight: 700; position: relative;
+            display: flex; align-items: center; justify-content: center; gap: 0.8rem;
+            color: #fff; margin: 0; letter-spacing: -0.02em;
+        }
+        .header h1 .logo {
+            width: 52px; height: 52px; background: #fff; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; color: var(--primary); font-size: 1.4rem;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+        }
+        .header p { color: rgba(255,255,255,0.92); margin-top: 0.6rem; font-size: 1rem; position: relative; }
+        .header .badge {
+            display: inline-block; margin-top: 0.7rem; padding: 0.25rem 0.75rem;
+            background: rgba(0,0,0,0.25); border-radius: 999px;
+            font-size: 0.78rem; font-family: 'Cascadia Code', Consolas, monospace;
+        }
+
+        /* Tabs */
+        .tabs {
+            display: flex; gap: 0.4rem; margin-bottom: 1.2rem;
+            border-bottom: 2px solid var(--border); flex-wrap: wrap;
+        }
+        .tab {
+            padding: 0.7rem 1.1rem; cursor: pointer; user-select: none;
+            font-weight: 600; font-size: 0.88rem; color: var(--muted);
+            border: 1px solid transparent; border-bottom: none;
+            border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+            transition: all 0.15s; background: transparent;
+        }
+        .tab:hover { color: var(--primary); background: var(--panel-2); }
+        .tab.active {
+            color: var(--primary); background: var(--panel);
+            border-color: var(--border); border-bottom: 2px solid var(--panel);
+            margin-bottom: -2px;
+        }
+        .tab-icon { font-size: 1.1rem; margin-right: 0.35rem; }
+
+        .tab-panel { display: none; }
+        .tab-panel.active { display: block; }
+
+        .layout { display: grid; grid-template-columns: 1fr 520px; gap: 1.2rem; }
+        @media (max-width: 1200px) { .layout { grid-template-columns: 1fr; } }
+
+        .card {
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 1.1rem 1.2rem;
+            margin-bottom: 1rem; box-shadow: var(--shadow);
+        }
+        .card-title {
+            font-size: 1.05rem; font-weight: 700; color: var(--primary-dark);
+            margin-bottom: 0.8rem; display: flex; align-items: center; gap: 0.6rem;
+        }
+        .card-title .accent-bar {
+            display: inline-block; width: 4px; height: 18px;
+            background: linear-gradient(180deg, var(--primary), var(--accent));
+            border-radius: 2px;
+        }
+        .card-body { color: var(--text); font-size: 0.9rem; }
+
+        /* Leader strip */
+        .leader-strip {
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.7rem;
+            margin-bottom: 0.8rem;
+        }
+        @media (max-width: 700px) { .leader-strip { grid-template-columns: 1fr; } }
+        .leader-card {
+            background: linear-gradient(135deg, var(--accent-bg), var(--panel-2));
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            padding: 0.7rem 0.9rem;
+        }
+        .leader-card .label {
+            font-size: 0.72rem; color: var(--muted);
+            text-transform: uppercase; letter-spacing: 0.06em; font-weight: 700;
+        }
+        .leader-card .value {
+            font-size: 1.05rem; font-weight: 700; color: var(--text); margin-top: 0.25rem;
+            font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
+        }
+
+        /* VM state grid */
+        .vm-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 0.6rem;
+        }
+        .vm-card {
+            padding: 0.6rem 0.8rem; border-radius: var(--radius-sm);
+            background: var(--panel-2); border: 1px solid var(--border);
+            display: flex; justify-content: space-between; align-items: center;
+        }
+        .vm-card .vm-name { font-weight: 700; font-family: monospace; }
+        .vm-card .vm-state { font-size: 0.78rem; padding: 0.15rem 0.5rem; border-radius: 999px; font-weight: 600; }
+        .vm-card .vm-state.running { background: var(--ok-bg); color: var(--ok-fg); }
+        .vm-card .vm-state.poweroff, .vm-card .vm-state.stopped { background: var(--err-bg, #fef2f2); color: var(--err); }
+        .vm-card .vm-state.saved, .vm-card .vm-state.unknown { background: #f1f5f9; color: var(--muted); }
+
+        /* Operations grid (cards with buttons) */
+        .ops-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+            gap: 0.8rem;
+        }
+        .op-card {
+            border: 1px solid var(--border); border-radius: var(--radius);
+            padding: 0.9rem; background: var(--panel-2);
+            display: flex; flex-direction: column; gap: 0.55rem;
+            transition: all 0.15s;
+        }
+        .op-card:hover { border-color: var(--primary-light); box-shadow: var(--shadow-sm); }
+        .op-card .op-title { font-weight: 700; font-size: 0.95rem; color: var(--primary-dark); }
+        .op-card .op-desc { font-size: 0.82rem; color: var(--muted); }
+        .op-card .op-controls {
+            display: flex; gap: 0.4rem; flex-wrap: wrap; margin-top: auto;
+            align-items: center;
+        }
+        .op-card .op-controls select, .op-card .op-controls input {
+            flex: 1; min-width: 120px;
+            padding: 0.4rem 0.55rem; font-size: 0.85rem;
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            background: var(--panel); color: var(--text);
+            font-family: 'Cascadia Code', Consolas, monospace;
+        }
+
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            gap: 0.4rem; padding: 0.55rem 0.9rem; border: 1px solid var(--border);
+            border-radius: var(--radius-sm); font-size: 0.85rem; font-weight: 600;
+            cursor: pointer; transition: all 0.15s;
+            background: var(--panel); color: var(--text); text-decoration: none;
+        }
+        .btn:hover { background: #fff; border-color: var(--primary-light); color: var(--primary); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-primary   { background: var(--primary); color: #fff; border-color: var(--primary); }
+        .btn-primary:hover { background: var(--primary-dark); color: #fff; border-color: var(--primary-dark); }
+        .btn-success   { background: var(--ok); color: #fff; border-color: var(--ok); }
+        .btn-success:hover { background: var(--ok-fg); border-color: var(--ok-fg); color: #fff; }
+        .btn-warning   { background: var(--warn); color: #fff; border-color: var(--warn); }
+        .btn-warning:hover { background: var(--warn-fg); border-color: var(--warn-fg); color: #fff; }
+        .btn-danger    { background: var(--err); color: #fff; border-color: var(--err); }
+        .btn-danger:hover { background: var(--err-fg); border-color: var(--err-fg); color: #fff; }
+        .btn-sm        { padding: 0.4rem 0.7rem; font-size: 0.78rem; }
+        .btn-group { display: flex; gap: 0.5rem; flex-wrap: wrap; }
+
+        .status-bar {
+            display: inline-flex; align-items: center; gap: 0.45rem;
+            padding: 0.3rem 0.7rem; border-radius: 999px;
+            background: var(--panel-2); border: 1px solid var(--border);
+            font-size: 0.82rem; font-weight: 500;
+        }
+        .status-bar.success { background: var(--ok-bg); color: var(--ok-fg); border-color: var(--ok); }
+        .status-bar.warning { background: var(--warn-bg, #fef3c7); color: var(--warn-fg); border-color: var(--warn); }
+        .status-bar.error { background: var(--err-bg, #fee2e2); color: var(--err); border-color: var(--err); }
+        .status-bar.info { background: var(--accent-bg); color: var(--accent-fg); border-color: var(--accent); }
+        .status-dot {
+            width: 8px; height: 8px; border-radius: 50%; background: currentColor;
+            box-shadow: 0 0 6px currentColor;
+        }
+
+        .console {
+            width: 100%; min-height: 380px; max-height: 600px;
+            padding: 0.9rem 1.1rem; background: #0f172a;
+            border: 1px solid #1e293b; border-radius: var(--radius-sm);
+            color: #a8d8a8;
+            font-family: 'Cascadia Code', 'Fira Code', Consolas, monospace;
+            font-size: 0.78rem; line-height: 1.55; resize: vertical; outline: none;
+            white-space: pre; overflow: auto;
+        }
+
+        .toast {
+            position: fixed; bottom: 30px; right: 30px;
+            padding: 0.9rem 1.3rem; background: var(--panel);
+            border: 1px solid var(--ok); border-radius: var(--radius-sm);
+            color: var(--ok-fg); font-size: 0.9rem; font-weight: 500;
+            box-shadow: var(--shadow-lg);
+            transform: translateY(100px); opacity: 0;
+            transition: all 0.3s; z-index: 1000;
+        }
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast.error { border-color: var(--err); color: var(--err-fg); }
+
+        .group-title {
+            font-size: 0.78rem; color: var(--muted);
+            text-transform: uppercase; letter-spacing: 0.06em;
+            font-weight: 700; margin: 1rem 0 0.5rem 0;
+            padding-bottom: 0.3rem; border-bottom: 1px solid var(--border);
+        }
+
+        .footer { text-align: center; margin-top: 2.5rem; padding: 1.2rem;
+                  color: var(--muted); font-size: 0.82rem; }
+
+        .forward-card {
+            display: flex; align-items: center; gap: 0.7rem;
+            padding: 0.9rem 1rem; border: 1px solid var(--border);
+            border-radius: var(--radius); background: var(--panel-2);
+            text-decoration: none; color: var(--text);
+            transition: all 0.15s; margin-bottom: 0.6rem;
+        }
+        .forward-card:hover { border-color: var(--primary); transform: translateY(-1px); }
+        .forward-card .fc-icon {
+            width: 38px; height: 38px; border-radius: 8px;
+            display: flex; align-items: center; justify-content: center;
+            background: linear-gradient(135deg, var(--primary), var(--primary-light));
+            color: #fff; font-size: 1.2rem; flex-shrink: 0;
+        }
+        .forward-card .fc-body { flex: 1; }
+        .forward-card .fc-title { font-weight: 700; color: var(--primary-dark); font-size: 0.95rem; }
+        .forward-card .fc-desc { font-size: 0.78rem; color: var(--muted); }
+
+        .tag {
+            display: inline-block; padding: 0.1rem 0.5rem;
+            background: var(--accent-bg); color: var(--accent-fg);
+            border-radius: 999px; font-size: 0.72rem; font-weight: 600;
+        }
+        .tag.warn { background: var(--warn-bg, #fef3c7); color: var(--warn-fg); }
+        .tag.danger { background: var(--err-bg, #fee2e2); color: var(--err); }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <div class="topbar">
+        <a href="/">&larr; Back to VM Monitor</a>
+        <a href="/postgres.html">Postgres Monitor</a>
+        <a href="/pg-installer.html">Cluster Installer</a>
+        <a href="/failover.html">Failover</a>
+        <a href="/patroni-setup.html" class="active">Patroni Setup</a>
+    </div>
+
+    <div class="header">
+        <h1>
+            <span class="logo">PS</span>
+            Patroni Setup · Cluster Hub
+        </h1>
+        <p>One stop for installing, inspecting, failing over, and operating the 6-node Patroni HA cluster.</p>
+        <span class="badge" id="setupDirBadge">bundle: /Users/jey/ai-ops-mcp/dashboard/Patroni-Setup</span>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs" role="tablist">
+        <div class="tab active" data-tab="install"><span class="tab-icon">&#128736;</span>Patroni Install</div>
+        <div class="tab" data-tab="provision"><span class="tab-icon">&#128193;</span>Provision Cluster</div>
+        <div class="tab" data-tab="failover"><span class="tab-icon">&#128260;</span>Failover</div>
+        <div class="tab" data-tab="status"><span class="tab-icon">&#128202;</span>Status Check</div>
+        <div class="tab" data-tab="vm"><span class="tab-icon">&#128187;</span>VM Up / Down</div>
+        <div class="tab" data-tab="lifecycle"><span class="tab-icon">&#128257;</span>LIFECYCLE</div>
+        <div class="tab" data-tab="inspection"><span class="tab-icon">&#128269;</span>INSPECTION</div>
+        <div class="tab" data-tab="fine"><span class="tab-icon">&#9881;</span>FINE GRAINED</div>
+    </div>
+
+    <!-- =========================================================== -->
+    <!-- TAB: Provision Cluster (copy Vagrantfile + bundle)          -->
+    <!-- =========================================================== -->
+    <div class="tab-panel" data-panel="provision">
+        <div class="layout">
+            <div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>Provision a new cluster directory</div>
+                    <div class="card-body">
+                        <p>Create a brand-new directory anywhere on disk and copy the
+                           <code>Vagrantfile</code>, <code>pglab</code>, <code>pglab_nodes.sh</code>,
+                           and the entire <code>vagrant-configs/</code> bundle into it.
+                           From that directory you can run <code>vagrant up</code> + <code>bash pglab deploy</code>
+                           to spin up a fresh cluster.</p>
+                        <form id="provisionForm" onsubmit="event.preventDefault(); runProvision();" style="margin-top:0.8rem;">
+                            <label style="display:block;font-size:0.85rem;color:var(--muted);margin-bottom:0.35rem;">
+                                Target directory (absolute path)
+                                <input type="text" id="provTarget" required
+                                       placeholder="/Users/jey/pgvms-prod"
+                                       style="display:block;margin-top:0.3rem;width:100%;padding:0.55rem 0.7rem;font-size:0.9rem;
+                                              border:1px solid var(--border);border-radius:var(--radius-sm);
+                                              background:var(--panel-2);color:var(--text);
+                                              font-family:'Cascadia Code',Consolas,monospace;">
+                            </label>
+                            <label style="display:flex;align-items:center;gap:0.4rem;font-size:0.85rem;color:var(--muted);margin:0.6rem 0;">
+                                <input type="checkbox" id="provOverwrite"> Overwrite existing files in target
+                            </label>
+                            <div class="btn-group">
+                                <button type="submit" class="btn btn-primary">&#128193; Create &amp; Copy bundle</button>
+                                <button type="button" class="btn" onclick="fillDefault()">Use default path</button>
+                            </div>
+                        </form>
+                        <div id="provResult" style="display:none;margin-top:1rem;"></div>
+                    </div>
+                </div>
+            </div>
+            <div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>What gets copied</div>
+                    <div class="card-body">
+                        <pre style="font-family:'Cascadia Code',Consolas,monospace;font-size:0.8rem;background:var(--panel-2);padding:0.7rem;border-radius:var(--radius-sm);overflow:auto;line-height:1.6;color:var(--text);">
+&lt;target_dir&gt;/
+├── Vagrantfile
+├── pglab
+├── pglab_nodes.sh
+├── README.md
+└── vagrant-configs/
+    ├── cluster.conf
+    ├── cluster-deploy.sh
+    ├── common-setup.sh
+    ├── etcd-setup.sh
+    ├── haproxy-setup.sh
+    ├── keepalived-setup.sh
+    ├── pg-setup.sh
+    ├── run-all.sh
+    └── teardown.sh</pre>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>After copying, run:</div>
+                    <div class="card-body">
+                        <pre style="font-family:'Cascadia Code',Consolas,monospace;font-size:0.82rem;background:#0f172a;color:#a8d8a8;padding:0.8rem;border-radius:var(--radius-sm);overflow:auto;line-height:1.6;">
+$ cd &lt;target_dir&gt;
+$ vagrant up                  # boot VMs
+$ bash pglab deploy           # full provisioning (~25 min)
+$ bash pglab status           # verify cluster</pre>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+    <div class="tab-panel active" data-panel="install">
+        <div class="layout">
+            <div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>Patroni Cluster Install</div>
+                    <div class="card-body">
+                        <p>Full cluster installer with sequenced steps, script editor, and <code>cluster.conf</code> editor.</p>
+                        <a class="forward-card" href="/pg-installer.html">
+                            <div class="fc-icon">&#9889;</div>
+                            <div class="fc-body">
+                                <div class="fc-title">Open Cluster Installer</div>
+                                <div class="fc-desc">vagrant up &rarr; common setup &rarr; etcd &rarr; PG/Patroni &rarr; HAProxy &rarr; Keepalived &rarr; Verify</div>
+                            </div>
+                        </a>
+                        <a class="forward-card" href="/pg-installer.html#confForm">
+                            <div class="fc-icon">&#9998;</div>
+                            <div class="fc-body">
+                                <div class="fc-title">cluster.conf Editor</div>
+                                <div class="fc-desc">Edit DB / LB node IPs, hostnames, etcd members, VIP, keepalived, credentials — write back to disk.</div>
+                            </div>
+                        </a>
+                        <a class="forward-card" href="/pg-installer.html#scriptsGrid">
+                            <div class="fc-icon">&#128190;</div>
+                            <div class="fc-body">
+                                <div class="fc-title">Provisioning Scripts</div>
+                                <div class="fc-desc">Browse &amp; view every step's shell script before running it.</div>
+                            </div>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>Bundle Snapshot</div>
+                    <div class="card-body">
+                        <div id="bundleSnapshot" style="font-family:monospace;font-size:0.82rem;line-height:1.7;">
+                            loading…
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================== -->
+    <!-- TAB: Failover                                                -->
+    <!-- =========================================================== -->
+    <div class="tab-panel" data-panel="failover">
+        <div class="layout">
+            <div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>Failover &amp; Switchover</div>
+                    <div class="card-body">
+                        <p>All failover operations are available on the dedicated Failover page.</p>
+                        <a class="forward-card" href="/failover.html">
+                            <div class="fc-icon">&#128260;</div>
+                            <div class="fc-body">
+                                <div class="fc-title">Open Failover Page</div>
+                                <div class="fc-desc">Planned switchovers, simulated leader loss, restart, reinit, and the full pglab test.</div>
+                            </div>
+                        </a>
+                    </div>
+                </div>
+            </div>
+            <div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>Current Cluster State</div>
+                    <div class="card-body">
+                        <div class="leader-strip">
+                            <div class="leader-card">
+                                <div class="label">Current leader</div>
+                                <div class="value" id="leaderName">— loading…</div>
+                            </div>
+                            <div class="leader-card">
+                                <div class="label">Replicas</div>
+                                <div class="value" id="replicaNames">—</div>
+                            </div>
+                            <div class="leader-card">
+                                <div class="label">VIP write</div>
+                                <div class="value" id="vipWriteState">—</div>
+                            </div>
+                        </div>
+                        <div class="btn-group" style="margin-top:0.7rem;">
+                            <button class="btn btn-sm btn-primary" onclick="refreshAll()">&#x21bb; Refresh</button>
+                            <a class="btn btn-sm btn-danger" href="/failover.html">&#128260; Open Failover</a>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================== -->
+    <!-- TAB: Status Check                                            -->
+    <!-- =========================================================== -->
+    <div class="tab-panel" data-panel="status">
+        <div class="layout">
+            <div>
+                <div class="card">
+                    <div class="card-title">
+                        <span class="accent-bar"></span>Cluster Status (pglab status)
+                        <button class="btn btn-sm btn-primary" style="margin-left:auto;" onclick="runStatus()">&#x21bb; Run status</button>
+                    </div>
+                    <div class="card-body">
+                        <div id="statusSummary" class="status-bar info"><span class="status-dot"></span> idle</div>
+                        <div class="vm-grid" id="vmGrid" style="margin-top:0.8rem;">
+                            <span class="status-dot"></span> loading…
+                        </div>
+                    </div>
+                </div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>End-to-end Status (Patroni + etcd + HAProxy + VIP)</div>
+                    <div class="card-body">
+                        <pre class="console" id="statusConsole">Click "Run status" to populate.</pre>
+                    </div>
+                </div>
+            </div>
+            <div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>Connect Endpoints</div>
+                    <div class="card-body" id="endpointsBox" style="font-family:monospace;font-size:0.85rem;line-height:1.7;">
+                        loading…
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================== -->
+    <!-- TAB: VM Up / Down                                            -->
+    <!-- =========================================================== -->
+    <div class="tab-panel" data-panel="vm">
+        <div class="layout">
+            <div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>VM Lifecycle</div>
+                    <div class="card-body">
+                        <p>Boot or halt the entire Vagrant fleet. Use <strong>Up</strong> after a host reboot, and <strong>Down</strong> to free RAM.</p>
+                        <div class="ops-grid" style="margin-top:0.8rem;">
+                            <div class="op-card">
+                                <div class="op-title">&#9650; Up — boot all VMs</div>
+                                <div class="op-desc">vagrant up across every VM in the cluster (idempotent).</div>
+                                <div class="op-controls">
+                                    <button class="btn btn-success" onclick="runPglab('up')">pglab up</button>
+                                </div>
+                            </div>
+                            <div class="op-card">
+                                <div class="op-title">&#9660; Down — halt all VMs</div>
+                                <div class="op-desc">vagrant halt — VM state preserved on disk for fast reboot.</div>
+                                <div class="op-controls">
+                                    <button class="btn btn-warning" onclick="runPglab('down')">pglab down</button>
+                                </div>
+                            </div>
+                            <div class="op-card">
+                                <div class="op-title">&#128257; Restart all VMs</div>
+                                <div class="op-desc">stop_cluster + start_cluster — fastest clean restart.</div>
+                                <div class="op-controls">
+                                    <button class="btn btn-primary" onclick="runPglabNodes('stop_cluster')">stop_cluster</button>
+                                    <button class="btn btn-success" onclick="runPglabNodes('start_cluster')">start_cluster</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div>
+                <div class="card">
+                    <div class="card-title"><span class="accent-bar"></span>VM State</div>
+                    <div class="card-body">
+                        <div class="vm-grid" id="vmGrid2">loading…</div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================== -->
+    <!-- TAB: LIFECYCLE                                               -->
+    <!-- =========================================================== -->
+    <div class="tab-panel" data-panel="lifecycle">
+        <div class="card">
+            <div class="card-title"><span class="accent-bar"></span>LIFECYCLE</div>
+            <div class="card-body">
+                <div class="ops-grid" id="lifecycleOps">loading…</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================== -->
+    <!-- TAB: INSPECTION                                              -->
+    <!-- =========================================================== -->
+    <div class="tab-panel" data-panel="inspection">
+        <div class="card">
+            <div class="card-title"><span class="accent-bar"></span>INSPECTION</div>
+            <div class="card-body">
+                <div class="ops-grid" id="inspectionOps">loading…</div>
+            </div>
+        </div>
+        <div class="card">
+            <div class="card-title"><span class="accent-bar"></span>Logs (tail journalctl)</div>
+            <div class="card-body">
+                <div class="op-controls" style="margin-bottom:0.6rem;">
+                    <select id="logsNode" style="flex:0 0 180px;"></select>
+                    <input type="text" id="logsService" value="patroni" placeholder="service name (default: patroni)">
+                    <button class="btn btn-primary" onclick="runLogs()">&#128190; Tail last 200 lines</button>
+                </div>
+                <pre class="console" id="logsConsole">No logs fetched yet.</pre>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================== -->
+    <!-- TAB: FINE GRAINED                                            -->
+    <!-- =========================================================== -->
+    <div class="tab-panel" data-panel="fine">
+        <div class="card">
+            <div class="card-title"><span class="accent-bar"></span>FINE GRAINED (pglab_nodes.sh)</div>
+            <div class="card-body">
+                <div class="ops-grid" id="fineOps">loading…</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- =========================================================== -->
+    <!-- SHARED CONSOLE — visible at the bottom of every tab          -->
+    <!-- =========================================================== -->
+    <div class="card">
+        <div class="card-title">
+            <span class="accent-bar"></span>Live Console
+            <span style="margin-left:auto;display:flex;gap:0.4rem;">
+                <span class="status-bar info" id="consoleBadge"><span class="status-dot"></span> idle</span>
+                <button class="btn btn-sm" onclick="clearConsole()">&#x1f9fd; Clear</button>
+            </span>
+        </div>
+        <div class="card-body">
+            <pre class="console" id="liveConsole">Ready. Operations from any tab will stream output here.</pre>
+        </div>
+    </div>
+
+    <div class="footer">
+        Patroni Setup Hub · all commands run from
+        <code id="footerDir">/Users/jey/ai-ops-mcp/dashboard/Patroni-Setup</code>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+    /* ---------- State ---------- */
+    let OPS_DATA = { pglab_ops: [], pglab_nodes_ops: [], db_nodes: [], lb_nodes: [] };
+
+    /* ---------- Tabs ---------- */
+    document.querySelectorAll('.tab').forEach(t => {
+        t.addEventListener('click', () => {
+            document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+            document.querySelectorAll('.tab-panel').forEach(x => x.classList.remove('active'));
+            t.classList.add('active');
+            const panel = document.querySelector(`.tab-panel[data-panel="${t.dataset.tab}"]`);
+            if (panel) panel.classList.add('active');
+        });
+    });
+
+    /* ---------- Toast ---------- */
+    function toast(msg, isError) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.classList.toggle('error', !!isError);
+        t.classList.add('show');
+        clearTimeout(toast._t);
+        toast._t = setTimeout(() => t.classList.remove('show'), 2800);
+    }
+
+    /* ---------- Console helpers ---------- */
+    function clearConsole() { document.getElementById('liveConsole').textContent = ''; }
+    function appendConsole(s, isErr) {
+        const c = document.getElementById('liveConsole');
+        const stamp = new Date().toLocaleTimeString();
+        c.textContent += `[${stamp}] ${isErr ? '!! ' : '>> '}${s}\n`;
+        c.scrollTop = c.scrollHeight;
+    }
+    function setBadge(state, label) {
+        const b = document.getElementById('consoleBadge');
+        b.className = 'status-bar ' + state;
+        b.innerHTML = `<span class="status-dot"></span> ${label}`;
+    }
+
+    /* ---------- Initial load ---------- */
+    async function loadAll() {
+        try {
+            const r = await fetch('/api/pg/pglab/operations');
+            OPS_DATA = await r.json();
+
+            document.getElementById('setupDirBadge').textContent = 'bundle: ' + OPS_DATA.patroni_setup_dir;
+            document.getElementById('footerDir').textContent  = OPS_DATA.patroni_setup_dir;
+            document.title = 'Patroni Setup · ' + OPS_DATA.patroni_setup_dir.split('/').pop();
+
+            renderBundleSnapshot();
+            renderEndpoints();
+            renderNodeSelects();
+            renderOpCards();
+            renderVmGrid();
+        } catch (e) {
+            toast('Failed to load operations: ' + e, true);
+        }
+    }
+
+    function renderBundleSnapshot() {
+        const files = [
+            'Vagrantfile',
+            'pglab', 'pglab_nodes.sh',
+            'vagrant-configs/cluster.conf',
+            'vagrant-configs/cluster-deploy.sh',
+            'vagrant-configs/common-setup.sh',
+            'vagrant-configs/etcd-setup.sh',
+            'vagrant-configs/haproxy-setup.sh',
+            'vagrant-configs/keepalived-setup.sh',
+            'vagrant-configs/pg-setup.sh',
+            'vagrant-configs/run-all.sh',
+            'vagrant-configs/teardown.sh',
+        ];
+        const box = document.getElementById('bundleSnapshot');
+        box.innerHTML = files.map(f => `<div>📄 ${f}</div>`).join('');
+    }
+
+    function renderEndpoints() {
+        const c = OPS_DATA;
+        document.getElementById('endpointsBox').innerHTML = `
+            <div><strong>Write VIP</strong>: ${c.vip_write}:${c.vip_port_write}</div>
+            <div><strong>Read VIP</strong>: ${c.vip_read}:${c.vip_port_read}</div>
+            <div><strong>DB nodes</strong>: ${c.db_nodes.map(n => n.name).join(', ')}</div>
+            <div><strong>LB nodes</strong>: ${c.lb_nodes.map(n => n.name).join(', ')}</div>
+            <div><strong>etcd nodes</strong>: ${c.etcd_nodes.join(', ')}</div>
+            <div><strong>Patroni REST</strong>: 8008 on each DB node</div>
+            <div><strong>HAProxy stats</strong>: 8080 on each LB</div>
+        `;
+    }
+
+    function renderNodeSelects() {
+        const dbNodes = OPS_DATA.db_nodes.map(n => n.name);
+        ['logsNode'].forEach(id => {
+            const sel = document.getElementById(id);
+            sel.innerHTML = dbNodes.map(n => `<option value="${n}">${n}</option>`).join('');
+        });
+    }
+
+    function renderOpCards() {
+        const groups = {
+            lifecycle:  document.getElementById('lifecycleOps'),
+            inspection: document.getElementById('inspectionOps'),
+        };
+        ['lifecycle', 'inspection'].forEach(g => {
+            groups[g].innerHTML = '';
+            OPS_DATA.pglab_ops
+                .filter(o => o.group === g)
+                .forEach(op => groups[g].appendChild(makePglabCard(op)));
+        });
+
+        const fine = document.getElementById('fineOps');
+        fine.innerHTML = '';
+        OPS_DATA.pglab_nodes_ops.forEach(op => fine.appendChild(makePglabNodesCard(op)));
+    }
+
+    function makePglabCard(op) {
+        const card = document.createElement('div');
+        card.className = 'op-card';
+        const ctrl = [];
+        (op.needs || []).forEach(need => {
+            if (need === 'node') {
+                const opts = OPS_DATA.db_nodes.map(n => `<option value="${n.name}">${n.name}</option>`).join('');
+                ctrl.push(`<select id="param_${op.key}_node"><option value="">select node</option>${opts}</select>`);
+            } else if (need === 'service') {
+                ctrl.push(`<input id="param_${op.key}_service" placeholder="service (default: patroni)" value="patroni">`);
+            } else {
+                ctrl.push(`<input id="param_${op.key}_${need}" placeholder="${need}">`);
+            }
+        });
+        const tag = op.destructive ? '<span class="tag danger">DESTRUCTIVE</span>' : '';
+        const cls = op.destructive ? 'btn-danger' : 'btn-primary';
+        card.innerHTML = `
+            <div class="op-title">${op.title} ${tag}</div>
+            <div class="op-desc">${op.desc}</div>
+            <div class="op-controls">
+                ${ctrl.join('')}
+                <button class="btn ${cls}" onclick="runPglab('${op.key}')">Run</button>
+            </div>
+        `;
+        return card;
+    }
+
+    function makePglabNodesCard(op) {
+        const card = document.createElement('div');
+        card.className = 'op-card';
+        const ctrl = [];
+        (op.needs || []).forEach(need => {
+            if (need === 'node') {
+                const opts = OPS_DATA.db_nodes.map(n => `<option value="${n.name}">${n.name}</option>`).join('');
+                ctrl.push(`<select id="param_nodes_${op.key}_node"><option value="">select node</option>${opts}</select>`);
+            } else {
+                ctrl.push(`<input id="param_nodes_${op.key}_${need}" placeholder="${need}">`);
+            }
+        });
+        const tag = op.destructive ? '<span class="tag danger">DESTRUCTIVE</span>' : '';
+        const cls = op.destructive ? 'btn-danger' : 'btn-primary';
+        card.innerHTML = `
+            <div class="op-title">${op.title} ${tag}</div>
+            <div class="op-desc">${op.desc}</div>
+            <div class="op-controls">
+                ${ctrl.join('')}
+                <button class="btn ${cls}" onclick="runPglabNodes('${op.key}')">Run</button>
+            </div>
+        `;
+        return card;
+    }
+
+    /* ---------- VM grid ---------- */
+    async function renderVmGrid() {
+        try {
+            const r = await fetch('/api/pg/pglab/status');
+            const data = await r.json();
+            paintVmGrid('vmGrid', data);
+            paintVmGrid('vmGrid2', data);
+
+            document.getElementById('leaderName').textContent = data.leader || '— none —';
+            document.getElementById('replicaNames').textContent = (data.replicas || []).join(', ') || '— none —';
+            const vip = data.vip_write + ':' + (data.vip_write_status || '?');
+            document.getElementById('vipWriteState').innerHTML =
+                `${data.vip_write}<br><span class="tag ${data.vip_write_status === 'reachable' ? 'success' : 'danger'}">${data.vip_write_status || 'unknown'}</span>`;
+        } catch (e) { /* ignore */ }
+    }
+    function paintVmGrid(id, data) {
+        const grid = document.getElementById(id);
+        grid.innerHTML = '';
+        const vms = { ...data.vms };
+        Object.entries(vms).forEach(([vm, state]) => {
+            const cls = ['running','poweroff','stopped','saved','unknown'].includes(state) ? state : 'unknown';
+            const card = document.createElement('div');
+            card.className = 'vm-card';
+            card.innerHTML = `<span class="vm-name">${vm}</span><span class="vm-state ${cls}">${state}</span>`;
+            grid.appendChild(card);
+        });
+    }
+
+    /* ---------- Operations ---------- */
+    async function runPglab(cmd) {
+        const op = OPS_DATA.pglab_ops.find(o => o.key === cmd);
+        const params = {};
+        (op?.needs || []).forEach(need => {
+            const v = document.getElementById(`param_${cmd}_${need}`);
+            if (v) params[need] = v.value;
+        });
+        if (op?.destructive && !confirm(`DESTRUCTIVE: run "${cmd}"?`)) return;
+        await invoke('/api/pg/pglab/run/' + cmd, params, 'pglab ' + cmd);
+    }
+    async function runPglabNodes(cmd) {
+        const op = OPS_DATA.pglab_nodes_ops.find(o => o.key === cmd);
+        const params = {};
+        (op?.needs || []).forEach(need => {
+            const v = document.getElementById(`param_nodes_${cmd}_${need}`);
+            if (v) params[need] = v.value;
+        });
+        if (op?.destructive && !confirm(`DESTRUCTIVE: run "${cmd}"?`)) return;
+        await invoke('/api/pg/pglab/run-nodes/' + cmd, params, 'pglab_nodes.sh ' + cmd);
+    }
+    async function runStatus() {
+        setBadge('info', 'running pglab status…');
+        appendConsole('=== pglab status ===');
+        try {
+            // The /api/pg/pglab/status endpoint already gives the structured view.
+            // For raw output we run pglab status through the run endpoint.
+            const r = await fetch('/api/pg/pglab/run/status', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({})
+            });
+            const data = await r.json();
+            document.getElementById('statusConsole').textContent = data.stdout || data.stderr || '(no output)';
+            appendConsole((data.stdout || '').split('\n').slice(0, 4).join('\n'));
+            setBadge(data.exit_code === 0 ? 'success' : 'error',
+                     data.exit_code === 0 ? 'status ok' : 'exit ' + data.exit_code);
+            renderVmGrid();
+        } catch (e) {
+            setBadge('error', 'failed');
+            appendConsole(String(e), true);
+        }
+    }
+    async function runLogs() {
+        const node = document.getElementById('logsNode').value;
+        const service = document.getElementById('logsService').value || 'patroni';
+        if (!node) return toast('Select a node', true);
+        setBadge('info', `fetching ${service} logs from ${node}…`);
+        try {
+            const r = await fetch(`/api/pg/pglab/logs/${node}?service=${encodeURIComponent(service)}&lines=200`);
+            const data = await r.json();
+            document.getElementById('logsConsole').textContent = data.stdout || data.stderr || '(no output)';
+            appendConsole(`logs ${node} ${service}: ${(data.stdout || '').split('\n').length} lines`);
+            setBadge(data.exit_code === 0 ? 'success' : 'error',
+                     data.exit_code === 0 ? 'logs ok' : 'exit ' + data.exit_code);
+        } catch (e) {
+            setBadge('error', 'failed');
+            appendConsole(String(e), true);
+        }
+    }
+
+    async function invoke(url, params, label) {
+        setBadge('info', `running ${label}…`);
+        appendConsole(`=== ${label} ===`);
+        try {
+            const r = await fetch(url, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(params)
+            });
+            const data = await r.json();
+            if (data.stdout) appendConsole(data.stdout);
+            if (data.stderr) appendConsole(data.stderr, true);
+            appendConsole(`(exit ${data.exit_code})`);
+            setBadge(data.exit_code === 0 ? 'success' : 'error',
+                     data.exit_code === 0 ? label + ' ok' : label + ' exit ' + data.exit_code);
+            toast(data.exit_code === 0 ? label + ' finished' : label + ' failed', data.exit_code !== 0);
+            // Refresh leader / vm grid after any cluster op
+            renderVmGrid();
+        } catch (e) {
+            setBadge('error', 'failed');
+            appendConsole(String(e), true);
+        }
+    }
+
+    function refreshAll() {
+        renderVmGrid();
+        toast('Refreshed');
+    }
+
+    /* ---------- Provision (copy bundle to new dir) ---------- */
+    function fillDefault() {
+        const input = document.getElementById('provTarget');
+        const home = (window.location.hostname || 'localhost');
+        input.value = '/Users/jey/pgvms-new';
+    }
+    async function runProvision() {
+        const target = document.getElementById('provTarget').value.trim();
+        const overwrite = document.getElementById('provOverwrite').checked;
+        if (!target) return toast('Enter a target directory', true);
+
+        const resultBox = document.getElementById('provResult');
+        resultBox.style.display = 'block';
+        resultBox.innerHTML = '<div class="status-bar info"><span class="status-dot"></span> copying bundle…</div>';
+
+        appendConsole(`=== provision -> ${target} ===`);
+        setBadge('info', 'provisioning…');
+        try {
+            const r = await fetch('/api/pg/pglab/provision', {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({ target_dir: target, overwrite })
+            });
+            const data = await r.json();
+            if (data.error) {
+                resultBox.innerHTML =
+                    `<div class="status-bar error"><span class="status-dot"></span> ${data.error}</div>` +
+                    (data.existing ? `<pre style="margin-top:0.6rem;background:var(--panel-2);padding:0.6rem;border-radius:var(--radius-sm);font-size:0.78rem;line-height:1.5;">${data.existing.join('\n')}</pre>` : '');
+                setBadge('error', 'provision failed');
+                appendConsole(data.error, true);
+                toast('Provision failed', true);
+                return;
+            }
+            const listing = (data.listing || []).map(it =>
+                `<div>${it.kind === 'dir' ? '📁' : '📄'} <code>${it.name}</code>${it.kind === 'file' ? ' <span style="color:var(--muted);">(' + it.size + ' bytes)</span>' : ''}</div>`
+            ).join('');
+            resultBox.innerHTML = `
+                <div class="status-bar success"><span class="status-dot"></span> Bundle copied to ${data.target_dir}</div>
+                <div style="margin-top:0.7rem;font-size:0.85rem;color:var(--muted);">Files copied:</div>
+                <div style="margin-top:0.4rem;font-family:monospace;font-size:0.85rem;line-height:1.7;">${listing}</div>
+                <div style="margin-top:0.9rem;font-size:0.85rem;color:var(--muted);">Next steps:</div>
+                <pre style="margin-top:0.4rem;background:#0f172a;color:#a8d8a8;padding:0.7rem;border-radius:var(--radius-sm);font-family:monospace;font-size:0.82rem;line-height:1.6;overflow:auto;">${(data.next_steps||[]).join('\n')}</pre>
+            `;
+            setBadge('success', 'provision ok');
+            appendConsole(`copied ${data.copied.join(', ')} -> ${data.target_dir}`);
+            toast('Bundle copied');
+        } catch (e) {
+            setBadge('error', 'failed');
+            appendConsole(String(e), true);
+            resultBox.innerHTML = `<div class="status-bar error"><span class="status-dot"></span> ${e}</div>`;
+        }
+    }
+
+    loadAll();
+    renderVmGrid();
+    setInterval(renderVmGrid, 15000);
+</script>
+</body>
+</html>

@@ -1,0 +1,36 @@
+# Build artifacts
+*.tar
+*.tar.gz
+*.src.rpm
+*.aarch64.rpm
+*.x86_64.rpm
+.dockerignore
+.docker/
+
+# Editor / OS files
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*~
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Python
+*.egg-info/
+dist/
+build/
+
+# Vagrant / VM
+.vagrant/
+
+# Logs
+*.log
+
+# Runtime-generated content (perf reports, screenshots)
+docker-build/dashboard/static/reports/
+docker-build/dashboard/static/top-activities.html
+docker-build/dashboard/static/exec-analyzer.html
+docker-build/dashboard/static/backups/
+docker-build/dashboard/static/uploads/

@@ -1,0 +1,18 @@
+fastapi==0.115.6
+uvicorn[standard]==0.34.0
+paramiko==3.5.1
+psutil==6.1.0
+pymongo==4.10.1
+redis==5.2.1
+oracledb==2.5.1
+python-multipart==0.0.20
+pydantic==2.10.4
+# Pinned for portability on ARMv8.0 CPUs without SVE2 (e.g. bento/almalinux-9
+# running under Apple Virtualization). cryptography 42+ uses SIMD/SVE that
+# triggers SIGILL on emulated/restricted CPU feature sets.
+cryptography==41.0.7
+# Required by dashboard modules but missing from the original requirements.txt
+httpx==0.28.1
+ollama==0.6.2
+asyncpg==0.31.0
+psycopg2-binary==2.9.12

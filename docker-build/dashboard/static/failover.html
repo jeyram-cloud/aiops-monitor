@@ -1,0 +1,455 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Patroni Failover · Cluster Manager</title>
+    <link rel="stylesheet" href="/static/style.css" />
+    <style>
+        .container { max-width: 1400px; margin: 0 auto; padding: 1.2rem 1.6rem 3rem 1.6rem; }
+        .topbar {
+            display: flex; justify-content: space-between; align-items: center;
+            margin-bottom: 1.2rem; font-size: 0.88rem; flex-wrap: wrap; gap: 0.5rem;
+        }
+        .topbar a {
+            color: var(--primary); text-decoration: none; padding: 0.5rem 0.9rem;
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            background: var(--panel-2); font-weight: 500;
+            transition: all 0.15s;
+        }
+        .topbar a:hover { background: var(--primary); color: #fff; border-color: var(--primary); }
+
+        .header {
+            text-align: center; margin-bottom: 1.6rem; padding: 2rem 1.5rem;
+            background: linear-gradient(135deg, var(--err), #fb7185, var(--accent));
+            border-radius: var(--radius);
+            position: relative; overflow: hidden;
+            color: #fff;
+            box-shadow: var(--shadow);
+        }
+        .header::before {
+            content: ''; position: absolute; top: -50%; left: -50%;
+            width: 200%; height: 200%;
+            background: radial-gradient(circle, rgba(255,255,255,0.08) 1px, transparent 1px);
+            background-size: 28px 28px;
+            animation: drift 22s linear infinite;
+        }
+        @keyframes drift { to { transform: translate(28px, 28px); } }
+        .header h1 {
+            font-size: 2rem; font-weight: 700; position: relative;
+            display: flex; align-items: center; justify-content: center; gap: 0.8rem;
+            color: #fff; margin: 0; letter-spacing: -0.02em;
+        }
+        .header h1 .logo {
+            width: 52px; height: 52px; background: #fff; border-radius: 50%;
+            display: flex; align-items: center; justify-content: center;
+            font-weight: 800; color: var(--err); font-size: 1.4rem;
+            box-shadow: 0 4px 14px rgba(0,0,0,0.2);
+        }
+        .header p { color: rgba(255,255,255,0.92); margin-top: 0.6rem; font-size: 1rem; position: relative; }
+
+        .layout { display: grid; grid-template-columns: 1fr 480px; gap: 1.2rem; }
+        @media (max-width: 1100px) { .layout { grid-template-columns: 1fr; } }
+
+        .btn {
+            display: inline-flex; align-items: center; justify-content: center;
+            gap: 0.5rem; padding: 0.6rem 1rem; border: 1px solid var(--border);
+            border-radius: var(--radius-sm); font-size: 0.88rem; font-weight: 600;
+            cursor: pointer; transition: all 0.15s; width: auto;
+            background: var(--panel-2); color: var(--text); text-decoration: none;
+        }
+        .btn:hover { background: #fff; border-color: var(--primary-light); color: var(--primary); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-sm  { padding: 0.35rem 0.7rem; font-size: 0.82rem; }
+        .btn-primary   { background: var(--primary); color: #fff; border-color: var(--primary); }
+        .btn-primary:hover { background: var(--primary-dark); color: #fff; border-color: var(--primary-dark); }
+        .btn-success   { background: var(--ok); color: #fff; border-color: var(--ok); }
+        .btn-success:hover { background: var(--ok-fg); border-color: var(--ok-fg); color: #fff; }
+        .btn-warning   { background: var(--warn); color: #fff; border-color: var(--warn); }
+        .btn-warning:hover { background: var(--warn-fg); border-color: var(--warn-fg); color: #fff; }
+        .btn-danger    { background: var(--err); color: #fff; border-color: var(--err); }
+        .btn-danger:hover { background: var(--err-fg); border-color: var(--err-fg); color: #fff; }
+
+        .card {
+            background: var(--panel); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 1.1rem 1.2rem;
+            margin-bottom: 1rem; box-shadow: var(--shadow);
+        }
+        .card-title {
+            font-size: 1.05rem; font-weight: 700; color: var(--primary-dark);
+            margin-bottom: 0.8rem; display: flex; align-items: center; gap: 0.6rem;
+        }
+        .card-body { font-size: 0.9rem; color: var(--text); }
+
+        .status-bar {
+            display: flex; align-items: center; gap: 0.5rem;
+            padding: 0.4rem 0.7rem; font-size: 0.82rem; font-weight: 500;
+            background: var(--panel-2); border: 1px solid var(--border);
+            border-radius: var(--radius-sm);
+        }
+        .status-bar .status-dot {
+            width: 8px; height: 8px; border-radius: 50%;
+            background: var(--muted); display: inline-block;
+        }
+        .status-bar.info    .status-dot { background: var(--info); }
+        .status-bar.success .status-dot { background: var(--ok); }
+        .status-bar.error   .status-dot { background: var(--err); }
+        .status-bar.warning .status-dot { background: var(--warn); }
+
+        /* Operations grid */
+        .ops-grid {
+            display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+            gap: 0.8rem;
+        }
+        .op-card {
+            background: var(--panel-2); border: 1px solid var(--border);
+            border-radius: var(--radius); padding: 0.9rem 1rem;
+            display: flex; flex-direction: column; gap: 0.5rem;
+            transition: all 0.15s;
+        }
+        .op-card.danger { border-color: var(--err); }
+        .op-card.warning { border-color: var(--warn); }
+        .op-card:hover { border-color: var(--primary); }
+        .op-title {
+            font-size: 0.95rem; font-weight: 700; color: var(--primary-dark);
+            display: flex; align-items: center; gap: 0.4rem;
+        }
+        .op-desc { font-size: 0.82rem; color: var(--muted); line-height: 1.45; }
+        .op-form { display: flex; flex-wrap: wrap; gap: 0.4rem; align-items: center; }
+        .op-form label { font-size: 0.78rem; color: var(--muted); font-weight: 600; }
+        .op-form select, .op-form input {
+            padding: 0.35rem 0.55rem; font-size: 0.82rem;
+            border: 1px solid var(--border); border-radius: var(--radius-sm);
+            background: #fff; color: var(--text);
+            font-family: ui-monospace, Menlo, monospace;
+            min-width: 7rem;
+        }
+        .op-actions { margin-top: auto; display: flex; gap: 0.4rem; }
+
+        textarea.command-output {
+            width: 100%; min-height: 380px; resize: vertical;
+            background: #0f172a; color: #a8d8a8;
+            padding: 0.9rem; border-radius: var(--radius-sm);
+            border: 1px solid var(--border);
+            font-family: 'Cascadia Code','Fira Code',Consolas,monospace;
+            font-size: 0.82rem; line-height: 1.6; white-space: pre;
+        }
+
+        .summary-card {
+            display: none; padding: 1rem 1.1rem;
+            background: linear-gradient(135deg, var(--ok-bg), var(--accent-bg));
+            border: 1px solid var(--ok); border-radius: var(--radius);
+            color: var(--ok-fg); font-weight: 600; margin-top: 0.5rem;
+        }
+        .summary-card.show { display: block; }
+        .summary-card.error {
+            background: linear-gradient(135deg, var(--err-bg), #fecaca);
+            border-color: var(--err); color: var(--err-fg);
+        }
+
+        /* Leader chip */
+        .leader-strip {
+            display: grid; grid-template-columns: 1fr 1fr; gap: 0.6rem;
+            margin-bottom: 1rem;
+        }
+        .leader-card {
+            padding: 0.7rem 0.9rem; border-radius: var(--radius);
+            background: var(--panel-2); border: 1px solid var(--border);
+        }
+        .leader-card .label {
+            font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.06em;
+            color: var(--muted); font-weight: 700;
+        }
+        .leader-card .value {
+            font-family: ui-monospace, Menlo, monospace; font-weight: 700;
+            color: var(--primary-dark); font-size: 1.05rem; margin-top: 0.2rem;
+        }
+
+        .footer { text-align: center; margin-top: 2.5rem; padding: 1.2rem; color: var(--muted); font-size: 0.82rem; }
+        .toast {
+            position: fixed; bottom: 30px; right: 30px;
+            padding: 0.9rem 1.3rem; background: var(--panel);
+            border: 1px solid var(--ok); border-radius: var(--radius-sm);
+            color: var(--ok-fg); font-size: 0.9rem; font-weight: 500;
+            box-shadow: var(--shadow-lg);
+            transform: translateY(100px); opacity: 0;
+            transition: all 0.3s; z-index: 1000;
+        }
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast.error { border-color: var(--err); color: var(--err-fg); }
+    </style>
+</head>
+<body>
+<div class="container">
+
+    <div class="topbar">
+        <a href="/">&larr; Back to VM Monitor</a>
+        <a href="/postgres.html">Postgres Monitor</a>
+        <a href="/pg-installer.html">Cluster Installer</a>
+        <a href="/failover.html">Failover</a>
+        <a href="/patroni-setup.html">Patroni Setup</a>
+    </div>
+
+    <div class="header">
+        <h1>
+            <span class="logo">HA</span>
+            Patroni Failover &amp; Switchover
+        </h1>
+        <p>Planned switchovers, simulated leader loss, and HA failover testing &mdash; driven from <code>cluster.conf</code></p>
+    </div>
+
+    <!-- Current cluster state -->
+    <div class="card">
+        <div class="card-title">
+            Current cluster state
+            <span style="margin-left:auto;">
+                <button class="btn btn-sm" onclick="refreshLeader()">&#x21bb; Refresh</button>
+            </span>
+        </div>
+        <div class="card-body">
+            <div class="leader-strip">
+                <div class="leader-card">
+                    <div class="label">Current leader</div>
+                    <div class="value" id="leaderName">— loading…</div>
+                    <div id="leaderIp" style="font-size:0.78rem;color:var(--muted);"></div>
+                </div>
+                <div class="leader-card">
+                    <div class="label">Replicas</div>
+                    <div class="value" id="replicaNames">—</div>
+                </div>
+            </div>
+            <div id="leaderStatus" class="status-bar info"><span class="status-dot"></span> idle</div>
+        </div>
+    </div>
+
+    <!-- Operations grid -->
+    <div class="card">
+        <div class="card-title">Failover / Switchover operations</div>
+        <div class="card-body">
+            <div class="ops-grid" id="opsGrid">
+                <div class="status-bar info"><span class="status-dot"></span> loading…</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Live console -->
+    <div class="card">
+        <div class="card-title">
+            Live output
+            <span id="opBadge" style="margin-left:auto;font-size:0.72rem;background:linear-gradient(135deg,var(--err),var(--accent));color:#fff;padding:0.2rem 0.7rem;border-radius:999px;font-weight:700;">failover</span>
+        </div>
+        <div class="card-body">
+            <textarea class="command-output" id="outputLog" readonly placeholder="Output will appear here when you run an operation..."></textarea>
+            <div class="btn-group" style="margin-top:0.8rem;">
+                <button class="btn btn-sm" onclick="clearLog()">&#x1f9fd; Clear log</button>
+                <button class="btn btn-sm btn-primary" onclick="refreshLeader()">&#x21bb; Refresh state</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Patroni-Setup dir snapshot -->
+    <div class="card">
+        <div class="card-title">
+            Provisioning source
+            <span style="margin-left:auto;font-size:0.72rem;color:var(--muted);" id="setupDirLabel">—</span>
+        </div>
+        <div class="card-body" style="font-size:0.85rem;line-height:1.6;">
+            This page drives the live Patroni cluster via <code>vagrant ssh</code>.
+            The scripts below are mirrored into <code>Patroni-Setup/</code> for reference:
+            <ul id="setupFileList" style="margin-top:0.6rem;font-family:ui-monospace,Menlo,monospace;font-size:0.82rem;color:var(--muted);">
+                <li>loading…</li>
+            </ul>
+        </div>
+    </div>
+
+    <div class="footer">
+        Patroni Failover &copy; 2025 &mdash; vagrant root <code id="vagrantRootLabel">/Users/jey/pgvms</code>
+    </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const DB_NODE_NAMES = [];
+const LB_NODE_NAMES = [];
+
+function escapeHtml(s) {
+    return String(s).replace(/[&<>"']/g, c => (
+        {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]
+    ));
+}
+
+function showToast(msg, isErr) {
+    const t = document.getElementById('toast');
+    t.textContent = msg;
+    t.className = 'toast show' + (isErr ? ' error' : '');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => t.className = 'toast' + (isErr ? ' error' : ''), 3500);
+}
+
+function appendLine(s) {
+    const log = document.getElementById('outputLog');
+    log.value += s + (s.endsWith('\n') ? '' : '\n');
+    log.scrollTop = log.scrollHeight;
+}
+
+function setStatus(type, text) {
+    const bar = document.getElementById('leaderStatus');
+    bar.className = 'status-bar ' + type;
+    bar.innerHTML = `<span class="status-dot"></span> ${escapeHtml(text)}`;
+}
+
+function clearLog() {
+    document.getElementById('outputLog').value = '';
+}
+
+let _OPS = [];
+let _CFG = null;
+
+async function loadOps() {
+    try {
+        const r = await fetch('/api/pg/failover/operations');
+        const d = await r.json();
+        _CFG = d;
+        _OPS = d.operations || [];
+
+        DB_NODE_NAMES.length = 0;
+        (d.db_nodes || []).forEach(n => DB_NODE_NAMES.push(n.name));
+        LB_NODE_NAMES.length = 0;
+        (d.lb_nodes || []).forEach(n => LB_NODE_NAMES.push(n.name));
+
+        document.getElementById('setupDirLabel').textContent     = d.patroni_setup_dir;
+        document.getElementById('vagrantRootLabel').textContent  = d.vagrant_root;
+        renderOps(_OPS);
+
+        // Show snapshot files
+        fetch('/api/pg/cluster/scripts').then(r => r.json()).then(s => {
+            const ul = document.getElementById('setupFileList');
+            const names = (s.scripts || []).map(x => x.name).filter(n => n);
+            if (s.teardown) names.push(s.teardown.name);
+            ul.innerHTML = names.length
+                ? names.map(n => `<li>${escapeHtml(n)}</li>`).join('')
+                : '<li>(no scripts)</li>';
+        });
+    } catch (e) {
+        document.getElementById('opsGrid').innerHTML =
+            `<div class="status-bar error"><span class="status-dot"></span> failed to load operations: ${escapeHtml(String(e))}</div>`;
+    }
+}
+
+function renderOps(ops) {
+    const grid = document.getElementById('opsGrid');
+    grid.innerHTML = '';
+    ops.forEach(op => {
+        const card = document.createElement('div');
+        card.className = 'op-card';
+        if (op.key === 'stop-leader' || op.key === 'pglab-test' || op.key === 'restart-all') card.classList.add('danger');
+        if (op.key === 'switchover') card.classList.add('warning');
+
+        const formBits = (op.needs || []).map(n => {
+            if (n === 'leader' || n === 'candidate' || n === 'node') {
+                const opts = DB_NODE_NAMES.map(x =>
+                    `<option value="${escapeHtml(x)}">${escapeHtml(x)}</option>`
+                ).join('');
+                return `<label>${n}
+                    <select id="op-${op.key}-${n}">${opts}</select>
+                </label>`;
+            }
+            return `<label>${n}<input type="text" id="op-${op.key}-${n}"></label>`;
+        }).join('');
+
+        card.innerHTML = `
+            <div class="op-title">${escapeHtml(op.title)}</div>
+            <div class="op-desc">${escapeHtml(op.desc)}</div>
+            <div class="op-form">${formBits}</div>
+            <div class="op-actions">
+                <button class="btn btn-primary btn-sm" id="run-${op.key}" onclick="runOp('${escapeHtml(op.key)}')">
+                    &#x25b6; Run
+                </button>
+                <span class="status-bar info" id="status-${op.key}" style="font-size:0.72rem;">
+                    <span class="status-dot"></span> idle
+                </span>
+            </div>`;
+        grid.appendChild(card);
+    });
+}
+
+async function runOp(opKey) {
+    const op = _OPS.find(o => o.key === opKey);
+    if (!op) return;
+    const params = {};
+    for (const need of (op.needs || [])) {
+        const el = document.getElementById(`op-${opKey}-${need}`);
+        if (!el) continue;
+        params[need] = el.value.trim();
+    }
+    const status = document.getElementById(`status-${opKey}`);
+    const btn    = document.getElementById(`run-${opKey}`);
+    btn.disabled = true;
+    status.className = 'status-bar warning';
+    status.innerHTML = '<span class="status-dot"></span> running…';
+    setStatus('warning', `running ${opKey}…`);
+    appendLine(`\n▶ ${op.title}`);
+
+    try {
+        const r = await fetch(`/api/pg/failover/run/${encodeURIComponent(opKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(params),
+        });
+        const d = await r.json();
+        if (d.error) {
+            appendLine(`ERROR: ${d.error}`);
+            status.className = 'status-bar error';
+            status.innerHTML = `<span class="status-dot"></span> failed`;
+            showToast(d.error, true);
+        } else {
+            appendLine(d.stdout || '');
+            if (d.stderr) appendLine(`[stderr]\n ${d.stderr}`);
+            const ok = d.exit_code === 0;
+            status.className = 'status-bar ' + (ok ? 'success' : 'error');
+            status.innerHTML = `<span class="status-dot"></span> exit ${d.exit_code}`;
+            showToast(ok ? `✓ ${op.title} OK` : `✗ ${op.title} failed`, !ok);
+        }
+    } catch (e) {
+        appendLine(`FETCH ERROR: ${e}`);
+        status.className = 'status-bar error';
+        status.innerHTML = `<span class="status-dot"></span> error`;
+    } finally {
+        btn.disabled = false;
+        setTimeout(refreshLeader, 2500);
+    }
+}
+
+async function refreshLeader() {
+    try {
+        const r = await fetch('/api/pg/cluster/leader');
+        const d = await r.json();
+        if (d.exit_code !== 0) {
+            document.getElementById('leaderName').textContent = '—';
+            document.getElementById('replicaNames').textContent = '—';
+            document.getElementById('leaderIp').textContent = '';
+            setStatus('error', 'cannot reach Patroni — is the VM up?');
+            return;
+        }
+        if (!d.leader) {
+            document.getElementById('leaderName').textContent = '(no leader)';
+            document.getElementById('leaderIp').textContent = '';
+            document.getElementById('replicaNames').textContent = (d.replicas || []).join(', ') || '—';
+            setStatus('warning', 'no leader detected');
+            return;
+        }
+        document.getElementById('leaderName').textContent = d.leader;
+        document.getElementById('leaderIp').textContent = d.leader_ip ? `(${d.leader_ip})` : '';
+        document.getElementById('replicaNames').textContent = (d.replicas || []).join(', ') || '—';
+        setStatus('success', `leader = ${d.leader}, ${d.replicas.length} replica(s)`);
+    } catch (e) {
+        setStatus('error', 'failed to detect leader: ' + e);
+    }
+}
+
+loadOps();
+refreshLeader();
+</script>
+</body>
+</html>

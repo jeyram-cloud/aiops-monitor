@@ -1,0 +1,5 @@
+#!/bin/bash
+# Tear down the bundled Patroni HA cluster.
+set -e
+cd /opt/aiops-monitor/patroni-cluster
+exec ./pglab down "$@"

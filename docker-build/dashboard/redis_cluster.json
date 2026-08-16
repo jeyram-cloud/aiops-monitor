@@ -1,0 +1,66 @@
+{
+  "created": "2026-06-06T00:39:29.021022Z",
+  "redis_version": "6.2.22",
+  "cluster_name": "ai-ops-redis",
+  "masters": 3,
+  "replicas_per_master": 1,
+  "total_nodes": 6,
+  "slot_range": "0-16383 (16384 slots)",
+  "nodes": [
+    {
+      "name": "pgnode1",
+      "host": "192.168.32.130",
+      "port": 6379,
+      "role": "master",
+      "slots": "0-5460",
+      "replica_of": null
+    },
+    {
+      "name": "pgnode2",
+      "host": "192.168.32.131",
+      "port": 6380,
+      "role": "master",
+      "slots": "5461-10922",
+      "replica_of": null
+    },
+    {
+      "name": "pgnode3",
+      "host": "192.168.32.132",
+      "port": 6381,
+      "role": "master",
+      "slots": "10923-16383",
+      "replica_of": null
+    },
+    {
+      "name": "pgnode4",
+      "host": "192.168.32.133",
+      "port": 6382,
+      "role": "slave",
+      "slots": null,
+      "replica_of": "pgnode3:6381"
+    },
+    {
+      "name": "pgnode5",
+      "host": "192.168.32.134",
+      "port": 6383,
+      "role": "slave",
+      "slots": null,
+      "replica_of": "pgnode1:6379"
+    },
+    {
+      "name": "pgnode6",
+      "host": "192.168.32.135",
+      "port": 6384,
+      "role": "slave",
+      "slots": null,
+      "replica_of": "pgnode2:6380"
+    }
+  ],
+  "config_path": "/etc/redis/redis-cluster.conf",
+  "config_dir": "/var/lib/redis",
+  "firewall_ports_per_node": [
+    6379,
+    16379
+  ],
+  "client_command": "redis-cli -h <any-node> -p <any-port> -c"
+}

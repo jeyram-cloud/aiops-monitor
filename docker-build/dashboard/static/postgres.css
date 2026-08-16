@@ -1,0 +1,129 @@
+/* PostgreSQL manager / monitor page — light theme overrides
+   Complements the global light/clean corporate style.css. */
+
+#pg-detect, #pg-patroni {
+  font-size: 0.8rem;
+  max-height: 260px;
+  overflow: auto;
+}
+#pg-detect h4, #pg-patroni h4 {
+  font-size: 0.82rem;
+  color: var(--primary);
+  margin: 0.6rem 0 0.2rem 0;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  font-weight: 700;
+}
+#pg-detect ul, #pg-patroni ul {
+  margin: 0 0 0.5rem 0;
+  padding-left: 1.2rem;
+  color: var(--text-2);
+}
+
+#pg-databases, #pg-activity, #pg-wait-events,
+#pg-locks, #pg-replication, #pg-wal-table, #pg-bgwriter, #pg-io, #pg-progress, #pg-tables {
+  font-size: 0.8rem;
+  overflow-x: auto;
+}
+#pg-databases table, #pg-activity table, #pg-wait-events table,
+#pg-locks table, #pg-replication table, #pg-wal-table table,
+#pg-bgwriter table, #pg-io table, #pg-progress table, #pg-tables table {
+  width: 100%;
+  border-collapse: collapse;
+}
+#pg-databases th, #pg-activity th, #pg-wait-events th,
+#pg-locks th, #pg-replication th, #pg-wal-table th,
+#pg-bgwriter th, #pg-io th, #pg-progress th, #pg-tables th {
+  color: var(--primary);
+  text-align: left;
+  font-weight: 700;
+  padding: 0.5rem 0.6rem;
+  border-bottom: 1px solid var(--border-strong);
+  white-space: nowrap;
+  position: sticky; top: 0;
+  background: var(--bg-soft);
+  text-transform: uppercase;
+  font-size: 0.72rem;
+  letter-spacing: 0.05em;
+}
+#pg-databases td, #pg-activity td, #pg-wait-events td,
+#pg-locks td, #pg-replication td, #pg-wal-table td,
+#pg-bgwriter td, #pg-io td, #pg-progress td, #pg-tables td {
+  padding: 0.4rem 0.6rem;
+  border-bottom: 1px solid var(--border);
+  color: var(--text-2);
+  vertical-align: top;
+}
+#pg-databases tr:hover td, #pg-activity tr:hover td, #pg-tables tr:hover td {
+  background: var(--bg-soft);
+}
+
+#pg-activity tr.idle td    { color: var(--muted); }
+#pg-activity tr.active td  { color: var(--ok-fg); background: var(--ok-bg); }
+#pg-activity tr.long td    { color: var(--warn-fg); background: var(--warn-bg); }
+#pg-activity tr.blocked td { color: var(--err-fg); background: var(--err-bg); font-weight: 600; }
+#pg-activity td.qtext      { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; max-width: 480px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+#pg-locks tr.blocked-row td { color: var(--err-fg); font-weight: 600; }
+
+.badge-state {
+  display: inline-block;
+  padding: 0.1rem 0.55rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+.badge-state.active   { background: var(--ok-bg);    color: var(--ok-fg); }
+.badge-state.idle     { background: var(--bg-soft);  color: var(--muted); }
+.badge-state.idle-in-transaction { background: var(--indigo-bg); color: var(--indigo-fg); }
+.badge-state.fastpath { background: var(--accent-bg); color: var(--accent-fg); }
+.badge-state.disabled { background: var(--bg-soft);  color: var(--muted); }
+
+#pg-sql-out pre {
+  margin: 0;
+  background: #0f172a;
+  color: #e2e8f0;
+  padding: 0.7rem 0.9rem;
+  border-radius: var(--radius-sm);
+  border: 1px solid #1e293b;
+  font-size: 0.78rem;
+  white-space: pre;
+  box-shadow: var(--shadow-sm);
+}
+#pg-sql-out table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+#pg-sql-out th {
+  color: var(--primary);
+  text-align: left;
+  padding: 0.4rem 0.5rem;
+  border-bottom: 1px solid var(--border-strong);
+  position: sticky; top: 0;
+  background: var(--bg-soft);
+  text-transform: uppercase; font-size: 0.72rem; letter-spacing: 0.05em;
+}
+#pg-sql-out td {
+  padding: 0.3rem 0.5rem;
+  border-bottom: 1px solid var(--border);
+}
+#pg-sql-out tr:hover td { background: var(--bg-soft); }
+
+#pg-detect .pkg-list li, #pg-detect .svc-list li, #pg-detect .run-list li {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.74rem;
+}
+
+/* HA / VIP area polish */
+#pg-ha-vip {
+  display: inline-block;
+  background: linear-gradient(135deg, var(--primary), var(--accent));
+  color: #fff;
+  padding: 0.2rem 0.7rem;
+  border-radius: 999px;
+  font-weight: 700;
+  font-size: 0.85rem;
+}

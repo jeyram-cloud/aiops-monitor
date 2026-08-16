@@ -1,0 +1,35 @@
+services:
+  aiops-monitor:
+    image: ghcr.io/jeyram-cloud/aiops-monitor:1.0.0
+    container_name: aiops-monitor
+    restart: unless-stopped
+    ports:
+      - "9000:9000"
+    environment:
+      AIOPS_MONITOR_PORT: "9000"
+    # Mount the Vagrant SSH keys + patroni-cluster config so the dashboard can
+    # SSH into Patroni VMs from the host.
+    volumes:
+      - ~/.vagrant.d:/home/aiops/.vagrant.d:ro
+      - ~/.ssh:/home/aiops/.ssh:ro
+      - aiops-data:/opt/aiops-monitor/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/hub.html"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s
+
+  # Optional: bundled Ollama for offline LLM-powered SQL tuning advice.
+  ollama:
+    image: ollama/ollama:latest
+    container_name: aiops-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama-data:/root/.ollama
+
+volumes:
+  aiops-data:
+  ollama-data:

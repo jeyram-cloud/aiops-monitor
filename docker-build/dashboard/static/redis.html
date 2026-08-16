@@ -1,0 +1,237 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Redis Cluster Monitor</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/redis.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>🗄️ Redis Monitor</h1>
+    <h2>Navigation</h2>
+    <a class="navlink" href="/">← Back to VM Monitor</a>
+    <h2>Cluster monitors</h2>
+    <a class="navlink" href="/" style="background:#1d2230;color:#94a3b8;border-color:#334155">🖥️ VM Monitor</a>
+    <a class="navlink" href="/redis.html" style="background:#134e4a;color:#2dd4bf;border-color:#2dd4bf">🗄️ Redis Monitor</a>
+    <a class="navlink" href="/postgres.html">🐘 PostgreSQL Manager</a>
+    <a class="navlink" href="/pg-reports.html">📊 PG Reports</a>
+    <h2>Live Metrics</h2>
+    <button data-act="refresh">🔄 Refresh Now</button>
+    <button data-act="auto" id="auto-btn">⏱ Auto-refresh: ON</button>
+    <h2>Cluster</h2>
+    <button data-act="flushall" id="flushall-btn">🧹 FLUSHALL (drops all keys)</button>
+    <h2>Cluster Health</h2>
+    <div id="health-card" class="sidebar-card">…</div>
+    <h2>Cluster Totals</h2>
+    <div id="totals-card" class="sidebar-card">…</div>
+    <p class="hint">Auto-refresh: <strong>5s</strong><br/>Last update: <span id="last-updated">—</span></p>
+  </aside>
+
+  <main>
+    <header>
+      <h2 id="title">Redis Cluster Overview</h2>
+      <span id="status" class="status idle">idle</span>
+    </header>
+
+    <!-- =================================================================
+         CLUSTER (SHARDING) MONITORING
+         ================================================================= -->
+    <h2 class="section-title">🔀 Cluster / Sharding</h2>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Cluster Status</div>
+        <div class="card-body" id="cluster-info">…</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Slot Distribution (Pie)</div>
+        <div class="card-body"><canvas id="slots-pie" height="180"></canvas></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Node Availability (6 nodes)</div>
+        <div class="card-body" id="availability-table">…</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Cluster Bus Messages (Line)</div>
+        <div class="card-body"><canvas id="bus-line" height="180"></canvas></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Messages Sent vs Received (Stacked Bar)</div>
+        <div class="card-body"><canvas id="bus-bar" height="180"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Migrating / Importing / Fail (Doughnut)</div>
+        <div class="card-body"><canvas id="bus-dough" height="180"></canvas></div>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         MASTER / REPLICA MONITORING
+         ================================================================= -->
+    <h2 class="section-title">👥 Master / Replica</h2>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Replication Lag (Bar — replicas only)</div>
+        <div class="card-body"><canvas id="replag-bar" height="180"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Replication Offset (Line)</div>
+        <div class="card-body"><canvas id="reploff-line" height="180"></canvas></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Sync State (Doughnut)</div>
+        <div class="card-body"><canvas id="sync-dough" height="180"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Commands/sec by Node (Line)</div>
+        <div class="card-body"><canvas id="ops-line" height="180"></canvas></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Network I/O (Line — kbps)</div>
+        <div class="card-body"><canvas id="netio-line" height="180"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Connected Clients (Doughnut)</div>
+        <div class="card-body"><canvas id="clients-dough" height="180"></canvas></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Master / Replica Detail (6 nodes)</div>
+      <div class="card-body">
+        <table class="kv wide" id="master-replica-table">
+          <thead>
+            <tr>
+              <th>Node</th><th>Role</th><th>Repl Of</th>
+              <th>Link</th><th>Lag (s)</th><th>Offset</th>
+              <th>Backlog</th><th>Connected Reps</th>
+              <th>Cmd/s</th><th>Hit %</th>
+              <th>Evict</th><th>Expired</th>
+              <th>Mem</th><th>CPU sys/user</th>
+            </tr>
+          </thead>
+          <tbody id="master-replica-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         SENTINEL MONITORING
+         ================================================================= -->
+    <h2 class="section-title">🛡️ Sentinel</h2>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Sentinel Status</div>
+        <div class="card-body" id="sentinel-info">…</div>
+      </div>
+      <div class="card">
+        <div class="card-title">Quorum &amp; Timing</div>
+        <div class="card-body"><canvas id="sentinel-bar" height="180"></canvas></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Monitored Replicas</div>
+      <div class="card-body">
+        <table class="kv wide" id="sentinel-replicas-table">
+          <thead>
+            <tr>
+              <th>Name</th><th>IP:Port</th><th>Status</th>
+              <th>Link-Down (s)</th>
+            </tr>
+          </thead>
+          <tbody id="sentinel-replicas-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         GENERAL SERVER MONITORING
+         ================================================================= -->
+    <h2 class="section-title">📊 General Server</h2>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">Memory by Node (Bar)</div>
+        <div class="card-body"><canvas id="mem-bar" height="180"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Memory Trend (Line — last 60 samples)</div>
+        <div class="card-body"><canvas id="mem-trend" height="180"></canvas></div>
+      </div>
+    </section>
+
+    <section class="grid">
+      <div class="card">
+        <div class="card-title">CPU (used_cpu_sys) by Node (Bar)</div>
+        <div class="card-body"><canvas id="cpu-bar" height="180"></canvas></div>
+      </div>
+      <div class="card">
+        <div class="card-title">Fragmentation Ratio by Node (Bar)</div>
+        <div class="card-body"><canvas id="frag-bar" height="180"></canvas></div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-title">Server Detail (6 nodes)</div>
+      <div class="card-body">
+        <table class="kv wide" id="server-table">
+          <thead>
+            <tr>
+              <th>Node</th><th>Ver</th><th>Uptime</th>
+              <th>CPU sys/user</th><th>Mem</th>
+              <th>RSS</th><th>Frag</th><th>Maxmem %</th>
+              <th>RDB Last</th><th>RDB Δ</th>
+              <th>AOF</th><th>Fork (ms)</th>
+              <th>Clients</th><th>Blocked</th>
+              <th>Connects</th><th>Slowlog</th>
+            </tr>
+          </thead>
+          <tbody id="server-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- =================================================================
+         6-NODE LIVE STATUS (existing, retained for quick scan)
+         ================================================================= -->
+    <section class="card">
+      <div class="card-title">6-Node Live Status</div>
+      <div class="card-body">
+        <table class="kv wide" id="nodes-table">
+          <thead>
+            <tr>
+              <th>Node</th><th>Role</th><th>Host:Port</th>
+              <th>DBSIZE</th><th>Mem (MB)</th><th>Peak (MB)</th>
+              <th>Clients</th><th>Ops/s</th><th>Hit %</th>
+              <th>Repl Offset</th><th>Link</th><th>Latency</th>
+            </tr>
+          </thead>
+          <tbody id="nodes-tbody"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <button id="scroll-top-btn" title="Back to top">↑ Top</button>
+
+  <script src="/static/redis.js"></script>
+</body>
+</html>

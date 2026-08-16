@@ -1,0 +1,19 @@
+#!/bin/bash
+# AI-Ops Monitor launcher — starts the FastAPI dashboard on the VIP / port configured
+# in /etc/aiops-monitor/aiops-monitor.conf.
+set -e
+CONF=/etc/aiops-monitor/aiops-monitor.conf
+PORT=5050
+BIND=0.0.0.0
+if [ -f "$CONF" ]; then
+  PORT=$(grep -E '^[[:space:]]*PORT' "$CONF" | head -1 | awk -F= '{gsub(/[[:space:]]/,"",$2); print $2}')
+  BIND=$(grep -E '^[[:space:]]*BIND' "$CONF" | head -1 | awk -F= '{gsub(/[[:space:]]/,"",$2); print $2}')
+fi
+: "${PORT:=5050}"
+: "${BIND:=0.0.0.0}"
+
+cd /opt/aiops-monitor
+exec ./venv/bin/python -m uvicorn dashboard.app:app \
+  --host "$BIND" --port "$PORT" \
+  --log-level info \
+  >> /var/log/aiops-monitor/aiops-monitor.log 2>&1

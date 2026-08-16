@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Vagrant VM Monitor · DBMON</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <link rel="stylesheet" href="/static/chatbot.css" />
+  <style>
+    /* Welcoming welcome panel */
+    .welcome {
+      background: linear-gradient(135deg, var(--primary), var(--primary-light), var(--accent));
+      color: #fff;
+      border-radius: var(--radius);
+      padding: 2rem 1.6rem;
+      margin-bottom: 1.2rem;
+      box-shadow: var(--shadow);
+      position: relative; overflow: hidden;
+    }
+    .welcome::after {
+      content: '';
+      position: absolute; right: -40px; top: -40px;
+      width: 240px; height: 240px;
+      background: radial-gradient(circle, rgba(255,255,255,0.18), transparent 70%);
+      border-radius: 50%;
+    }
+    .welcome h1 { margin: 0 0 0.4rem 0; font-size: 1.6rem; letter-spacing: -0.02em; }
+    .welcome p  { margin: 0; opacity: 0.92; font-size: 1rem; }
+    .welcome .pills { margin-top: 1rem; display: flex; flex-wrap: wrap; gap: 0.4rem; position: relative; }
+    .welcome .pill {
+      background: rgba(255,255,255,0.18); color: #fff;
+      padding: 0.3rem 0.7rem; border-radius: 999px;
+      font-size: 0.78rem; font-weight: 600;
+      border: 1px solid rgba(255,255,255,0.25);
+    }
+    .quick-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 0.8rem;
+      margin-bottom: 1.2rem;
+    }
+    @media (max-width: 1400px) { .quick-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 900px)  { .quick-grid { grid-template-columns: repeat(2, 1fr); } }
+    .quick-card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.1rem 1rem;
+      box-shadow: var(--shadow-sm);
+      transition: all 0.2s;
+      cursor: pointer;
+      text-decoration: none;
+      color: var(--text);
+      display: block;
+    }
+    .quick-card:hover {
+      transform: translateY(-2px);
+      box-shadow: var(--shadow);
+      border-color: var(--primary-light);
+    }
+    .quick-card .qc-icon {
+      width: 42px; height: 42px;
+      background: linear-gradient(135deg, var(--primary), var(--primary-light));
+      color: #fff;
+      border-radius: 10px;
+      display: flex; align-items: center; justify-content: center;
+      font-size: 1.3rem;
+      margin-bottom: 0.6rem;
+      box-shadow: 0 4px 12px rgba(44, 92, 220, 0.25);
+    }
+    .quick-card .qc-title { font-weight: 700; font-size: 0.95rem; margin-bottom: 0.2rem; }
+    .quick-card .qc-desc  { color: var(--muted); font-size: 0.82rem; line-height: 1.4; }
+    .quick-card.qc-ai {
+      background: linear-gradient(135deg, #4f7cf0 0%, #14b8a6 100%);
+      color: #fff;
+      border: none;
+      box-shadow: 0 4px 16px rgba(44, 92, 220, 0.28);
+    }
+    .quick-card.qc-ai .qc-icon {
+      background: rgba(255,255,255,0.22);
+      box-shadow: none;
+    }
+    .quick-card.qc-ai .qc-desc { color: rgba(255,255,255,0.86); }
+    .quick-card.qc-ai:hover {
+      box-shadow: 0 12px 32px rgba(13, 148, 136, 0.35);
+      transform: translateY(-3px);
+    }
+    .quick-card.qc-ai.is-loading { opacity: 0.78; }
+    .quick-card.qc-ai.is-loading .qc-icon { animation: qc-spin 1s linear infinite; }
+    @keyframes qc-spin { from { transform: rotate(0); } to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body>
+  <aside id="sidebar">
+    <h1>🖥️ VM Monitor</h1>
+
+    <label class="host-picker">
+      Host:
+      <select id="host-select"></select>
+    </label>
+
+    <h2>Service logs</h2>
+    <button data-action="logs" data-target="postgres">View PostgreSQL logs</button>
+    <button data-action="logs" data-target="mysql">View MySQL logs</button>
+    <button data-action="logs" data-target="redis">View Redis logs</button>
+
+    <h2>System metrics</h2>
+    <button data-action="metric" data-target="cpu">Check CPU usage</button>
+    <button data-action="metric" data-target="memory">Check memory usage</button>
+    <button data-action="metric" data-target="disk">Check disk usage</button>
+    <button data-action="metric" data-target="io">Check I/O stats</button>
+
+    <h2>Run OS command</h2>
+    <form id="cmd-form">
+      <input id="cwd-input" placeholder="cwd (optional)" autocomplete="off"/>
+      <input id="cmd-input" placeholder="command (e.g. ls -ltr)" autocomplete="off"/>
+      <button type="submit">Run</button>
+    </form>
+
+    <h2>Cluster monitors</h2>
+    <a class="navlink" href="/redis.html">🗄️ Redis Cluster Monitor</a>
+    <a class="navlink" href="/postgres.html">🐘 PostgreSQL Manager</a>
+    <a class="navlink" href="/pgbadger.html">📊 pgBadger Reports</a>
+    <a class="navlink" href="/pg-reports.html">📊 PG Reports</a>
+    <a class="navlink" href="/top-activities.html">🔥 Top Activities</a>
+    <a class="navlink" href="/exec-analyzer.html">🎯 SQL Tuning Advisor</a>
+    <a class="navlink" href="/backup.html">💾 Backup &amp; Recovery</a>
+    <a class="navlink" href="/backup-reports.html">📊 Backup Reports</a>
+    <a class="navlink" href="/postgres-install.html">🛠️ PG Install Wizard</a>
+    <a class="navlink" href="/pg-installer.html">📦 Cluster PG Installer</a>
+  </aside>
+
+  <main>
+    <header>
+      <h2 id="title">Welcome</h2>
+      <span id="status" class="status idle">idle</span>
+    </header>
+
+    <div style="padding: 1.2rem 1.6rem 0 1.6rem;">
+      <section class="welcome">
+        <h1>Welcome to the AI-Ops Dashboard</h1>
+        <p>Pick a host on the left to run commands, view metrics, or open a cluster monitor. Everything here talks to your Vagrant VMs over SSH.</p>
+        <div class="pills">
+          <span class="pill">🛰️ <a href="/hub.html" style="color:#fff;text-decoration:underline;">Open DBMON Console</a></span>
+          <span class="pill">🖥️ 6 pgnodes</span>
+          <span class="pill">🐘 PostgreSQL 17 / Patroni</span>
+          <span class="pill">🗄️ Redis Cluster</span>
+          <span class="pill">🤖 AI Assistant</span>
+        </div>
+      </section>
+
+      <section class="quick-grid" id="ai-report-row">
+        <a class="quick-card" href="/postgres.html">
+          <div class="qc-icon">🐘</div>
+          <div class="qc-title">PostgreSQL Manager</div>
+          <div class="qc-desc">Monitor DBs, schemas, activity, replication, locks, and Patroni cluster health.</div>
+        </a>
+        <a class="quick-card" href="/redis.html">
+          <div class="qc-icon">🗄️</div>
+          <div class="qc-title">Redis Monitor</div>
+          <div class="qc-desc">Cluster topology, slots, replication lag, Sentinel status and node metrics.</div>
+        </a>
+        <a class="quick-card" href="/postgres-install.html">
+          <div class="qc-icon">🛠️</div>
+          <div class="qc-title">PG Install Wizard</div>
+          <div class="qc-desc">Single-host PostgreSQL install via PGDG with Patroni / etcd / HAProxy option.</div>
+        </a>
+        <a class="quick-card" href="/pg-installer.html">
+          <div class="qc-icon">📦</div>
+          <div class="qc-title">Cluster PG Installer</div>
+          <div class="qc-desc">Install PGDG PostgreSQL on multiple pgnodes sequentially from one form.</div>
+        </a>
+        <a class="quick-card qc-ai" id="qc-ai-report" href="#" data-action="ai-report">
+          <div class="qc-icon">🧠</div>
+          <div class="qc-title">AI Performance Report</div>
+          <div class="qc-desc" id="qc-ai-desc">Auto-generate a full perf + AI recommendation HTML report for the selected pgnode. Opens in a new tab.</div>
+        </a>
+      </section>
+    </div>
+
+    <pre id="output">Select a host and click a button on the left to begin.</pre>
+  </main>
+
+  <button id="scroll-top-btn" title="Back to top">↑ Top</button>
+
+  <!-- AI Performance Report chooser modal -->
+  <div id="ai-report-modal" class="ai-modal" hidden>
+    <div class="ai-modal-backdrop" data-close></div>
+    <div class="ai-modal-card" role="dialog" aria-labelledby="ai-report-title" aria-modal="true">
+      <header class="ai-modal-head">
+        <h3 id="ai-report-title">🧠 AI Performance Report</h3>
+        <button class="ai-modal-close" data-close aria-label="Close">×</button>
+      </header>
+      <div class="ai-modal-body">
+        <p class="ai-modal-help">Choose the server, database and schema you want to
+          analyse. The report opens in a new tab and includes a full AI summary.</p>
+        <div class="ai-modal-row">
+          <label>Server:
+            <select id="ai-rpt-host"></select>
+          </label>
+          <label>Database:
+            <select id="ai-rpt-db"></select>
+          </label>
+          <label>Schema:
+            <select id="ai-rpt-schema"></select>
+          </label>
+        </div>
+        <div id="ai-rpt-status" class="ai-modal-status">—</div>
+      </div>
+      <footer class="ai-modal-foot">
+        <button class="ai-modal-cancel" data-close>Cancel</button>
+        <button id="ai-rpt-run" class="ai-modal-run">✨ Generate AI Report</button>
+      </footer>
+    </div>
+  </div>
+
+  <!-- AI Chatbot -->
+  <button id="chat-bubble" title="Open AI assistant" aria-label="Open AI assistant">💬</button>
+  <aside id="chat-panel" aria-hidden="true">
+    <header id="chat-header">
+      <span class="chat-title">🤖 DB Assistant</span>
+      <select id="chat-model" title="LLM model">
+        <option>loading…</option>
+      </select>
+      <button id="chat-clear" title="Clear history" aria-label="Clear history">🗑</button>
+      <button id="chat-close" title="Close" aria-label="Close">×</button>
+    </header>
+    <div id="chat-status" class="chat-status">Ready</div>
+    <div id="chat-log" role="log" aria-live="polite">
+      <div class="chat-msg bot">
+        <div class="chat-bubble bot-bubble">
+          Hi! Ask me about the PostgreSQL cluster, Patroni, HAProxy, the pgnodes,
+          Redis, or anything in this dashboard. I'll run the right tools and answer.
+        </div>
+      </div>
+    </div>
+    <div id="chat-suggest">
+      <button class="chat-chip" data-q="Who is the current Patroni leader?">Patroni leader</button>
+      <button class="chat-chip" data-q="What are the 3 biggest tables by size?">Biggest tables</button>
+      <button class="chat-chip" data-q="Show me the Redis cluster overview.">Redis cluster</button>
+      <button class="chat-chip" data-q="What's the load average on pgnode3?">Load on pgnode3</button>
+      <button class="chat-chip" data-q="Any long-running queries right now?">Long queries</button>
+      <button class="chat-chip" data-q="Any blocking sessions?">Blocking</button>
+    </div>
+    <form id="chat-form" autocomplete="off">
+      <textarea id="chat-input" rows="2"
+                placeholder="Ask anything about the cluster…  (Enter to send, Shift+Enter for newline)"
+                aria-label="Your message"></textarea>
+      <button id="chat-send" type="submit">Send</button>
+    </form>
+  </aside>
+
+  <script src="/static/app.js"></script>
+  <script>
+    // Chat widget wiring (lightweight — same behaviour as chatbot_backend exposes on other pages)
+    (function() {
+      const bubble = document.getElementById('chat-bubble');
+      const panel  = document.getElementById('chat-panel');
+      const close  = document.getElementById('chat-close');
+      const form   = document.getElementById('chat-form');
+      const input  = document.getElementById('chat-input');
+      const log    = document.getElementById('chat-log');
+      const status = document.getElementById('chat-status');
+      const model  = document.getElementById('chat-model');
+
+      // Populate the model dropdown from /api/chat/models so it's never
+      // stuck on the "loading…" placeholder.
+      async function loadModels() {
+        try {
+          const r = await fetch('/api/chat/models');
+          if (!r.ok) throw new Error('HTTP ' + r.status);
+          const data = await r.json();
+          model.innerHTML = '';
+          (data.models || []).forEach(m => {
+            const opt = document.createElement('option');
+            opt.value = m;
+            opt.textContent = m;
+            if (m === data.default) opt.selected = true;
+            model.appendChild(opt);
+          });
+        } catch (e) {
+          // Fallback to a sensible default if the API call fails
+          model.innerHTML = '<option>qwen2.5-coder:14b</option>';
+        }
+      }
+      loadModels();
+
+      function open() { panel.setAttribute('aria-hidden', 'false'); bubble.setAttribute('aria-expanded', 'true'); input.focus(); }
+      function shut() { panel.setAttribute('aria-hidden', 'true');  bubble.setAttribute('aria-expanded', 'false'); }
+      bubble.addEventListener('click', () => panel.getAttribute('aria-hidden') === 'true' ? open() : shut());
+      close.addEventListener('click', shut);
+      document.getElementById('chat-clear').addEventListener('click', () => {
+        log.innerHTML = '<div class="chat-msg bot"><div class="chat-bubble bot-bubble">History cleared. How can I help?</div></div>';
+      });
+      document.querySelectorAll('.chat-chip').forEach(c => c.addEventListener('click', () => {
+        input.value = c.dataset.q; form.dispatchEvent(new Event('submit'));
+      }));
+
+      form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const q = input.value.trim();
+        if (!q) return;
+        appendMsg('user', q);
+        input.value = '';
+        setStatus('thinking', 'Thinking…');
+        try {
+          const r = await fetch('/api/chat', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({ message: q, model: model.value, history: [] })
+          });
+          const j = await r.json();
+          appendMsg('bot', j.reply || j.error || 'No reply');
+          setStatus('ok', 'Ready');
+        } catch (err) {
+          appendMsg('bot', 'Error: ' + err);
+          setStatus('error', 'Request failed');
+        }
+      });
+
+      function appendMsg(role, text) {
+        const wrap = document.createElement('div');
+        wrap.className = 'chat-msg ' + role;
+        const bubble = document.createElement('div');
+        bubble.className = 'chat-bubble ' + (role === 'user' ? 'user-bubble' : 'bot-bubble');
+        bubble.textContent = text;
+        wrap.appendChild(bubble);
+        log.appendChild(wrap);
+        log.scrollTop = log.scrollHeight;
+      }
+      function setStatus(cls, text) {
+        status.className = 'chat-status ' + cls;
+        status.textContent = text;
+      }
+    })();
+  </script>
+</body>
+</html>
