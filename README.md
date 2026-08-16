@@ -64,24 +64,16 @@ docker ps
 
 ### Step 4 — Get the build source, then build
 
-Either clone this repo (recommended) or extract the source tarball:
+Clone this repo:
 
 ```bash
-# Option A — git clone (recommended, gets you the latest tagged release)
 cd /root
 git clone https://github.com/jeyram-cloud/aiops-monitor.git
 cd aiops-monitor/docker-build
-
-# Option B — extract the source tarball (offline / no internet for git)
-# transfer /Users/jey/aiops-monitor-source-1.0.0.tar.gz (3 MB) onto the box first
-cd /root
-tar xzf aiops-monitor-source-1.0.0.tar.gz
-cd aiops-monitor/docker-build
-
 find . -name Dockerfile        # verify the file exists
 ```
 
-Now build (works either way):
+Now build:
 
 ```bash
 # aarch64 (this VM):
