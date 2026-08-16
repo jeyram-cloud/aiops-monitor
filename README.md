@@ -37,10 +37,10 @@ open http://localhost:9000/hub.html   # macOS
 Tested on **AlmaLinux 9.7 aarch64** and RHEL 9 x86_64. Same procedure on
 Rocky 9, CentOS Stream 9, Fedora.
 
-### Step 1 — Install Docker (RHEL/AlmaLinux/Rocky/CentOS)
+### Step 1 — Install Docker + git (RHEL/AlmaLinux/Rocky/CentOS)
 
 ```bash
-sudo yum install -y yum-utils
+sudo yum install -y yum-utils git
 sudo yum-config-manager --add-repo https://download.docker.com/linux/centos/docker-ce.repo
 sudo yum install -y docker-ce docker-ce-cli containerd.io \
     docker-buildx-plugin docker-compose-plugin
@@ -64,10 +64,26 @@ docker ps
 
 ### Step 4 — Get the build source, then build
 
-```bash
-cd /root/aiops-monitor/docker-build
-find . -name Dockerfile        # verify the file exists
+Either clone this repo (recommended) or extract the source tarball:
 
+```bash
+# Option A — git clone (recommended, gets you the latest tagged release)
+cd /root
+git clone https://github.com/jeyram-cloud/aiops-monitor.git
+cd aiops-monitor/docker-build
+
+# Option B — extract the source tarball (offline / no internet for git)
+# transfer /Users/jey/aiops-monitor-source-1.0.0.tar.gz (3 MB) onto the box first
+cd /root
+tar xzf aiops-monitor-source-1.0.0.tar.gz
+cd aiops-monitor/docker-build
+
+find . -name Dockerfile        # verify the file exists
+```
+
+Now build (works either way):
+
+```bash
 # aarch64 (this VM):
 docker buildx build \
   --platform linux/arm64 \
