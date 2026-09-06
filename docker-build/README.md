@@ -8,21 +8,22 @@ and **Linux** (x86_64 + aarch64) — one image, one command.
 
 The container stack exposes:
 
-| Service               | URL pattern (auto-detected from host `/etc/hosts`) | Purpose                                  |
-|-----------------------|---------------------------------------------------|------------------------------------------|
-| **DBMON Console**     | `http://<host>:5050/hub.html`                    | Hub / landing page (PostgreSQL, Oracle…) |
-| **PostgreSQL page**   | `http://<host>:5050/postgres.html`               | Patroni HA monitor / pgBadger / etc.     |
-| **pgAdmin 4**         | `http://<host>:5051`                             | PostgreSQL web SQL console               |
-| **Oracle 23c Free**   | `http://<host>:4001/?container=free23c`          | ORDS / SQL Developer Web                 |
-| **Oracle TNS**        | `<host>:1521` (service `FREE`)                 | Direct Oracle client (SQL*Plus, JDBC)    |
-| **Ollama LLM**        | `http://<host>:11434` (optional)                 | Offline LLM for SQL tuning advice        |
+| Service           | URL pattern (auto-detected from host `/etc/hosts`) | Purpose                                  |
+|-------------------|---------------------------------------------------|------------------------------------------|
+| **DBMON Console** | `http://<host>:5050/hub.html`                    | Hub / landing page (PostgreSQL, Oracle…) |
+| **PostgreSQL page** | `http://<host>:5050/postgres.html`               | Patroni HA monitor / pgBadger / etc.     |
 
 > `<host>` is the primary non-loopback IPv4 entry from **the Linux machine's
 > `/etc/hosts`** — the same machine Docker is installed on. The dashboard reads
-> it from a new `GET /api/host-info` endpoint, so Oracle / pgAdmin links always
-> target the Docker host even when the browser reached the hub via a different
-> IP or DNS name. The detected host is shown as a `🌐` pill on the hub page so
-> you can confirm which IP was used.
+> it from a new `GET /api/host-info` endpoint, so any links the hub generates
+> always target the Docker host even when the browser reached the hub via a
+> different IP or DNS name. The detected host is shown as a `🌐` pill on the
+> hub page so you can confirm which IP was used.
+
+> **Note:** This image ships **only the dashboard** by default. The hub shows
+> cards for Oracle, pgAdmin, etc. as informational placeholders; if you need
+> them running too, see [`PUBLISH.md`](PUBLISH.md) for the sidecar compose
+> snippet or enable the corresponding service in `docker-compose.yml`.
 
 ### How the Linux host IP is detected
 
@@ -44,8 +45,7 @@ The container stack exposes:
 docker compose up -d
 ```
 
-Wait ~30 s for Oracle 23c to initialise, then open from any machine that can
-reach the Docker host:
+Open from any machine that can reach the Docker host:
 
 > http://&lt;linux-machine&gt;:5050/hub.html
 
@@ -56,13 +56,9 @@ grep -v '^#' /etc/hosts | awk '$1 ~ /^[0-9]/ && $1 != "127.0.0.1" {print "  "$0;
 # e.g. → 192.168.22.130 aiops-host
 ```
 
-From the hub, click **PostgreSQL** (opens `postgres.html` on the same port) or
-**Oracle Database** (opens ORDS on port 4001 of the same host). pgAdmin 4 is
-exposed separately on port **5051** of the same host
-(login `admin@aiops.local` / `aiopsadmin`).
-
-Default Oracle credentials baked into the compose stack:
-`system / aiopsoracle` and `aiops / aiopsoracle` (app user, pluggable `FREEPDB1`).
+The PostgreSQL card on the hub opens `/postgres.html` (Patroni monitor /
+pgBadger / schema explorer), which works against any PostgreSQL instances
+you have configured on the host (via Vagrant + Patroni).
 
 ---
 
@@ -143,21 +139,12 @@ ssh -L 5050:localhost:5050 user@server
 docker compose up -d
 ```
 
-Brings up:
-- `aiops-monitor` — dashboard on **5050** (hub at `/hub.html`, postgres at `/postgres.html`)
-- `aiops-pgadmin` — pgAdmin 4 on **5051** (login `admin@aiops.local` / `aiopsadmin`)
-- `aiops-oracle-free` — Oracle 23c Free on **1521** (TNS) and **4001** (ORDS / SQL Developer Web)
-- `aiops-ollama` — Ollama LLM sidecar on **11434** (optional, for SQL tuning advice)
+Brings up just the dashboard container on **5050** (hub at `/hub.html`,
+postgres at `/postgres.html`). This is the recommended minimal setup — no
+sidecar databases, no LLM, no pgAdmin.
 
-The first `docker compose up` downloads ~2 GB of Oracle 23c Free image and takes
-~60-90 s for the database to initialise. Watch progress with:
-
-```bash
-docker compose logs -f oracle-free
-```
-
-When you see `DATABASE IS READY TO USE!`, refresh `http://127.0.0.1:5050/hub.html`
-in your browser and click the Oracle card.
+If you later want to bundle Oracle 23c Free or pgAdmin 4 alongside the
+dashboard, see [`PUBLISH.md`](PUBLISH.md) for the sidecar snippets.
 
 ---
 
@@ -195,7 +182,7 @@ docker run --rm --platform linux/arm64 aiops-monitor:1.0.0 uname -m
 - Non-root `aiops` user
 - `tini` for clean PID-1 signal handling
 - Built-in `HEALTHCHECK` against `/hub.html`
-- (compose stack) `dpage/pgadmin4:8` and `gvenzl/oracle-free:23.6-slim` sidecars
+- Pure Python image, no extra C extensions, no sidecar databases
 
 ## Configuration
 
@@ -209,21 +196,13 @@ docker run --rm --platform linux/arm64 aiops-monitor:1.0.0 uname -m
 |--------------------------------------|------------------------------------------|
 | `/home/aiops/.vagrant.d` (optional)  | Share Vagrant SSH keys with the host     |
 | `/home/aiops/.ssh` (optional)        | Share SSH keys                            |
+| `/etc/hosts` (read-only)             | Lets the hub detect the Linux host IP    |
 | `aiops-data` (compose volume)        | Persist runtime state                    |
-| `pgadmin-data` (compose volume)      | Persist pgAdmin settings / server list   |
-| `oracle-data` (compose volume)       | Persist Oracle datafiles (≈ 5 GB)        |
 
 ## Logs
 
 ```bash
-# dashboard:
 docker logs -f aiops-monitor
-
-# Oracle 23c initialisation (~60-90 s on first run):
-docker logs -f aiops-oracle-free
-
-# pgAdmin:
-docker logs -f aiops-pgadmin
 ```
 
 ## Stop / remove
@@ -232,6 +211,6 @@ docker logs -f aiops-pgadmin
 # stop + remove containers but keep data:
 docker compose down
 
-# stop + remove containers AND delete all data (Postgres, Oracle, pgAdmin):
+# stop + remove containers AND delete all data:
 docker compose down -v
 ```

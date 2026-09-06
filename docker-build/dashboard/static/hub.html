@@ -504,7 +504,7 @@
         <section class="hub-grid">
 
             <!-- Oracle -->
-            <a class="tech-card" data-status="live" style="--accent-color:#F80000;" data-link-host="oracle"
+            <a class="tech-card" data-status="offline" style="--accent-color:#F80000;" data-link-host="oracle"
                href="http://localhost:4001/?container=free23c" target="_blank" rel="noopener">
                 <div class="tech-card-head">
                     <div class="tech-card-icon"><img alt="Oracle" src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/oracle.svg"></div>
@@ -515,6 +515,7 @@
                 </div>
                 <div class="tech-card-desc">
                     23c Free container &mdash; AWR reports, wait events, top SQL, session browser, and the Oracle Monitor on port 4001.
+                    <br><em>Not bundled by default &mdash; bring up the Oracle service in <code>docker-compose.yml</code> to enable.</em>
                 </div>
                 <div class="tech-card-meta">
                     <span class="badge">AWR</span>
@@ -522,7 +523,7 @@
                     <span class="badge">SGA / PGA</span>
                 </div>
                 <div class="tech-card-foot">
-                    <span><span class="status-dot"></span> live</span>
+                    <span><span class="status-dot"></span> not bundled</span>
                     <span class="open">Open →</span>
                 </div>
             </a>
