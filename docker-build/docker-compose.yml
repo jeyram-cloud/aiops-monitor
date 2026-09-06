@@ -4,9 +4,9 @@ services:
     container_name: aiops-monitor
     restart: unless-stopped
     ports:
-      - "9000:9000"
+      - "5050:5050"
     environment:
-      AIOPS_MONITOR_PORT: "9000"
+      AIOPS_MONITOR_PORT: "5050"
     # Mount the Vagrant SSH keys + patroni-cluster config so the dashboard can
     # SSH into Patroni VMs from the host.
     volumes:
@@ -14,11 +14,49 @@ services:
       - ~/.ssh:/home/aiops/.ssh:ro
       - aiops-data:/opt/aiops-monitor/data
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/hub.html"]
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5050/hub.html"]
       interval: 30s
       timeout: 5s
       retries: 3
       start_period: 15s
+    depends_on:
+      - pgadmin
+      - oracle-free
+
+  # pgAdmin 4 — PostgreSQL web console.
+  # Open: http://127.0.0.1:5051
+  pgadmin:
+    image: dpage/pgadmin4:8
+    container_name: aiops-pgadmin
+    restart: unless-stopped
+    ports:
+      - "5051:80"
+    environment:
+      PGADMIN_DEFAULT_EMAIL: admin@aiops.local
+      PGADMIN_DEFAULT_PASSWORD: aiopsadmin
+      PGADMIN_LISTEN_PORT: "80"
+    volumes:
+      - pgadmin-data:/var/lib/pgadmin
+
+  # Oracle Database 23c Free (gvenzl/oracle-free).
+  # Open: http://localhost:4001/?container=free23c   (ORDS SQL Developer Web)
+  # Open: http://localhost:1521/                     (raw TNS listener for SQL*Plus/Oracle clients)
+  oracle-free:
+    image: gvenzl/oracle-free:23.6-slim
+    container_name: aiops-oracle-free
+    restart: unless-stopped
+    ports:
+      - "1521:1521"   # Oracle TNS listener
+      - "4001:5500"   # ORDS / SQL Developer Web (EM Express served on 5500)
+    environment:
+      ORACLE_PASSWORD: aiopsoracle
+      APP_USER: aiops
+      APP_USER_PASSWORD: aiopsoracle
+      ENABLE_ARCHIVELOG: "false"
+      ENABLE_PLUGGABLE_DATABASE: "true"
+      ORACLE_DATABASE: FREE
+    volumes:
+      - oracle-data:/opt/oracle/oradata
 
   # Optional: bundled Ollama for offline LLM-powered SQL tuning advice.
   ollama:
@@ -32,4 +70,6 @@ services:
 
 volumes:
   aiops-data:
+  pgadmin-data:
+  oracle-data:
   ollama-data:

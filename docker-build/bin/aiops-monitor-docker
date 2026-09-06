@@ -3,5 +3,5 @@
 set -e
 cd /opt/aiops-monitor
 exec ./venv/bin/python -m uvicorn dashboard.app:app \
-  --host 0.0.0.0 --port "${AIOPS_MONITOR_PORT:-9000}" \
+  --host 0.0.0.0 --port "${AIOPS_MONITOR_PORT:-5050}" \
   --log-level info

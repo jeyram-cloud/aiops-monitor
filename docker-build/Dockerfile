@@ -49,14 +49,14 @@ RUN chmod +x ./bin/aiops-monitor ./bin/aiops-patroni-up ./bin/aiops-patroni-down
 
 ENV PATH="/opt/aiops-monitor/venv/bin:/opt/aiops-monitor/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
-    AIOPS_MONITOR_PORT=9000
+    AIOPS_MONITOR_PORT=5050
 
-EXPOSE 9000
+EXPOSE 5050
 
 USER aiops
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:9000/hub.html || exit 1
+    CMD curl -fsS http://127.0.0.1:5050/hub.html || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
 CMD ["/opt/aiops-monitor/bin/aiops-monitor-docker"]
