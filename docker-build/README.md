@@ -8,7 +8,7 @@ and **Linux** (x86_64 + aarch64) — one image, one command.
 
 The container stack exposes:
 
-| Service               | URL pattern (works from any host)                | Purpose                                  |
+| Service               | URL pattern (auto-detected from host `/etc/hosts`) | Purpose                                  |
 |-----------------------|---------------------------------------------------|------------------------------------------|
 | **DBMON Console**     | `http://<host>:5050/hub.html`                    | Hub / landing page (PostgreSQL, Oracle…) |
 | **PostgreSQL page**   | `http://<host>:5050/postgres.html`               | Patroni HA monitor / pgBadger / etc.     |
@@ -17,12 +17,24 @@ The container stack exposes:
 | **Oracle TNS**        | `<host>:1521` (service `FREE`)                 | Direct Oracle client (SQL*Plus, JDBC)    |
 | **Ollama LLM**        | `http://<host>:11434` (optional)                 | Offline LLM for SQL tuning advice        |
 
-> `<host>` is whatever hostname / IP you used to reach the hub — `127.0.0.1`,
-> `localhost`, your Vagrant IP (`192.168.22.130`), a LAN IP, or a public DNS
-> name. The hub page automatically rewrites the Oracle / pgAdmin links so
-> they follow the same host. So `http://192.168.22.130:5050/hub.html`,
-> `http://my-vm.local:5050/hub.html`, and `http://127.0.0.1:5050/hub.html`
-> all work the same way.
+> `<host>` is the primary non-loopback IPv4 entry from **the Linux machine's
+> `/etc/hosts`** — the same machine Docker is installed on. The dashboard reads
+> it from a new `GET /api/host-info` endpoint, so Oracle / pgAdmin links always
+> target the Docker host even when the browser reached the hub via a different
+> IP or DNS name. The detected host is shown as a `🌐` pill on the hub page so
+> you can confirm which IP was used.
+
+### How the Linux host IP is detected
+
+1. **Primary:** `docker-compose.yml` mounts the Linux machine's `/etc/hosts`
+   into the dashboard container at `/etc/hosts:ro`. The API reads the first
+   non-loopback IPv4 entry (e.g. `192.168.22.130 myhost`).
+2. **Fallback (compose):** if `/etc/hosts` doesn't list a usable IP, the API
+   enumerates the container's network interfaces via `netifaces` and picks the
+   first non-loopback IPv4.
+3. **Fallback (single container):** for plain `docker run`, the build bakes a
+   copy of `/etc/hosts` at image build time, used as a secondary fallback.
+4. **Last resort:** `window.location.hostname` — whatever IP the browser used.
 
 ---
 
@@ -35,11 +47,14 @@ docker compose up -d
 Wait ~30 s for Oracle 23c to initialise, then open from any machine that can
 reach the Docker host:
 
-> http://&lt;docker-host&gt;:5050/hub.html
+> http://&lt;linux-machine&gt;:5050/hub.html
 
-For example, from the Docker host itself use `http://127.0.0.1:5050/hub.html`,
-or from another machine on the same network use the host's IP
-(e.g. `http://192.168.22.130:5050/hub.html`).
+You can find the IP the dashboard will use with:
+
+```bash
+grep -v '^#' /etc/hosts | awk '$1 ~ /^[0-9]/ && $1 != "127.0.0.1" {print "  "$0; exit}'
+# e.g. → 192.168.22.130 aiops-host
+```
 
 From the hub, click **PostgreSQL** (opens `postgres.html` on the same port) or
 **Oracle Database** (opens ORDS on port 4001 of the same host). pgAdmin 4 is

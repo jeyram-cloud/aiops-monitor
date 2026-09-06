@@ -747,21 +747,43 @@
         }
 
         /* ============================================================
-         *  Host-agnostic service links
+         *  Linux-machine host detection (read from /etc/hosts)
          *
-         *  Hub cards / FAB links were originally hard-coded to
-         *  http://127.0.0.1:5050 and http://localhost:4001.  That only
-         *  works when the browser runs on the Docker host.  When the hub
-         *  is reached via a LAN/Vagrant IP (e.g. http://192.168.22.130:5050/hub.html)
-         *  those 127.0.0.1 / localhost URLs resolve to the *browser's* own
-         *  loopback and the Oracle/pgAdmin tabs break.
+         *  The hub used to build Oracle / pgAdmin links from
+         *  window.location.hostname (i.e. whatever IP the browser used to
+         *  reach the hub).  That's fine when the browser runs on the Docker
+         *  host but breaks for remote browsers.  The dashboard exposes
+         *  GET /api/host-info, which inspects the mounted /etc/hosts of the
+         *  Linux machine Docker was installed on and returns its primary
+         *  non-loopback IPv4 address plus hostname.  We use that for the
+         *  service links instead.
          *
-         *  Rewrite the [data-link-host] anchors so they always target the
-         *  same host:port the user used to reach the hub.
+         *  Fallback: if the fetch fails, fall back to window.location so
+         *  the page is never broken.
          * ============================================================ */
-        (function () {
-            const proto    = window.location.protocol;             // http: or https:
-            const hostname = window.location.hostname;             // 127.0.0.1, 192.168.22.130, …
+        (async function () {
+            const proto = window.location.protocol;            // http: or https:
+            let linuxHost = window.location.hostname;         // fallback
+            let linuxSource = 'window.location.hostname';
+
+            try {
+                const r = await fetch('/api/host-info', { cache: 'no-store' });
+                if (r.ok) {
+                    const info = await r.json();
+                    if (info && info.ip) {
+                        linuxHost  = info.ip;
+                        linuxSource = info.source || 'api';
+                    } else if (info && info.hostname) {
+                        linuxHost  = info.hostname;
+                        linuxSource = info.source || 'api:hostname';
+                    }
+                }
+            } catch (e) {
+                // network/parse failure -> keep fallback
+                console.warn('host-info fetch failed:', e);
+            }
+
+            const hostname = linuxHost;
             const ports = {
                 oracle:  '4001',
                 pgadmin: '5051',
@@ -794,7 +816,7 @@
             const hostLabel = document.getElementById('hub-host-label');
             if (hostLabel) {
                 const port = window.location.port || '5050';
-                hostLabel.textContent = `${hostname}:${port}`;
+                hostLabel.textContent = `${hostname}:${port}  ·  (from ${linuxSource})`;
             }
         })();
     </script>

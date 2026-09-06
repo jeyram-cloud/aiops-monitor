@@ -16,7 +16,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 COPY requirements.txt .
 RUN python -m venv /opt/venv \
  && /opt/venv/bin/pip install --upgrade pip wheel \
- && /opt/venv/bin/pip install -r requirements.txt
+ && /opt/venv/bin/pip install -r requirements.txt \
+ && /opt/venv/bin/pip install netifaces
 
 # ---- Stage 2: minimal runtime image ----
 FROM python:3.11-slim
@@ -45,7 +46,13 @@ COPY --chown=aiops:aiops main.py   ./main.py
 COPY --chown=aiops:aiops requirements.txt ./requirements.txt
 COPY --chown=aiops:aiops patroni-cluster ./patroni-cluster
 
+# Bake a fallback copy of the build-time /etc/hosts so single-container
+# `docker run` users (without the compose volume mount) still get a usable
+# host IP for the hub's Oracle / pgAdmin link generation.
+COPY --chown=aiops:aiops etc/hosts ./etc/hosts
+
 RUN chmod +x ./bin/aiops-monitor ./bin/aiops-patroni-up ./bin/aiops-patroni-down
+RUN mkdir -p ./etc && ( [ -f /etc/hosts ] && cp /etc/hosts ./etc/hosts || true ) && chown -R aiops:aiops ./etc
 
 ENV PATH="/opt/aiops-monitor/venv/bin:/opt/aiops-monitor/bin:$PATH" \
     PYTHONUNBUFFERED=1 \

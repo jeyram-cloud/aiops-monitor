@@ -194,6 +194,112 @@ async def api_hosts() -> list:
     ]
 
 
+# ---- Linux-machine host info (read from /etc/hosts + network interfaces) ----
+#
+# The hub page uses this to build the Oracle / pgAdmin links so they always
+# target the Linux host that Docker was installed on, no matter what URL the
+# browser used to reach the dashboard (LAN IP, Vagrant private IP, public
+# DNS, etc.).
+#
+# Strategy:
+#   1. Try /etc/hosts (mounted from the host by docker-compose / docker run).
+#      Pick the first non-loopback, non-comment IPv4 entry.
+#   2. Fall back to enumerating the container's network interfaces and pick
+#      the first non-loopback IPv4 address.
+#   3. Fall back to the Hostname / Host-IP from socket resolution.
+@app.get("/api/host-info")
+async def api_host_info() -> dict:
+    import socket
+    import ipaddress
+
+    candidates: list[tuple[str, str, str]] = []  # (source, ip, hostname)
+
+    # --- 1. /etc/hosts (preferred: this is the Linux-machine file) ---------
+    etc_hosts_paths = [
+        "/etc/hosts",
+        "/opt/aiops-monitor/etc/hosts",   # baked-in copy at image build time
+    ]
+    for path in etc_hosts_paths:
+        try:
+            with open(path) as fh:
+                for raw in fh:
+                    line = raw.strip()
+                    if not line or line.startswith("#"):
+                        continue
+                    parts = line.split()
+                    if len(parts) < 2:
+                        continue
+                    ip_str = parts[0]
+                    try:
+                        ip_obj = ipaddress.ip_address(ip_str)
+                    except ValueError:
+                        continue
+                    if ip_obj.version != 4 or ip_obj.is_loopback:
+                        continue
+                    hostnames = parts[1:]
+                    hostname = hostnames[0] if hostnames else ""
+                    candidates.append((f"etc-hosts:{path}", ip_str, hostname))
+                    if hostname and hostname != "localhost":
+                        break  # first usable non-loopback entry with a real name
+        except OSError:
+            continue
+
+    # --- 2. Enumerate container's network interfaces -----------------------
+    try:
+        import netifaces  # type: ignore
+        for iface in netifaces.interfaces():
+            addrs = netifaces.ifaddresses(iface).get(netifaces.AF_INET, [])
+            for a in addrs:
+                ip_str = a.get("addr", "")
+                try:
+                    if ipaddress.ip_address(ip_str).is_loopback:
+                        continue
+                except ValueError:
+                    continue
+                candidates.append((f"netifaces:{iface}", ip_str, ""))
+    except Exception:
+        # netifaces may not be installed; fall back to hostname/IP resolution
+        pass
+
+    # --- 3. Last-resort: socket trick -------------------------------------
+    try:
+        s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        s.connect(("8.8.8.8", 80))
+        ip_str = s.getsockname()[0]
+        s.close()
+        try:
+            if not ipaddress.ip_address(ip_str).is_loopback:
+                candidates.append(("socket:UDP", ip_str, ""))
+        except ValueError:
+            pass
+    except Exception:
+        pass
+
+    # Pick the best candidate: first one with a hostname beats all the others.
+    candidates.sort(key=lambda c: (0 if c[2] else 1))
+    chosen_ip, chosen_host = "", ""
+    chosen_source = ""
+    if candidates:
+        chosen_source, chosen_ip, chosen_host = candidates[0]
+    if not chosen_host:
+        try:
+            chosen_host = socket.gethostname()
+        except Exception:
+            chosen_host = ""
+
+    return {
+        "ip":       chosen_ip,
+        "hostname": chosen_host,
+        "source":   chosen_source,
+        "candidates": [
+            {"ip": ip, "hostname": host, "source": src}
+            for src, ip, host in candidates[:8]
+        ],
+        # Browser-side info for diagnostics
+        "browser_host": None,   # filled in by the client when it fetches
+    }
+
+
 # ---- Metrics ----
 @app.get("/metrics/cpu")
 async def metrics_cpu(host: Optional[str] = Query(default=None)) -> dict:

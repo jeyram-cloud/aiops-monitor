@@ -12,6 +12,10 @@ services:
     volumes:
       - ~/.vagrant.d:/home/aiops/.vagrant.d:ro
       - ~/.ssh:/home/aiops/.ssh:ro
+      # Mount the Linux host's /etc/hosts read-only so the dashboard can read
+      # the host's IP / hostname and build Oracle + pgAdmin links that target
+      # that host.  Falls back to network-interface enumeration if absent.
+      - /etc/hosts:/etc/hosts:ro
       - aiops-data:/opt/aiops-monitor/data
     healthcheck:
       test: ["CMD", "curl", "-fsS", "http://127.0.0.1:5050/hub.html"]
