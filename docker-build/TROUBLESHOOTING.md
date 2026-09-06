@@ -129,7 +129,7 @@ The last lines almost always say what's wrong.
 If your friend has the tarball you sent:
 
 ```bash
-sudo docker load -i aiops-monitor-1.0.0-port9000-multi.tar
+sudo docker load -i aiops-monitor-1.0.0-multi.tar
 ```
 
 Otherwise, push the image to Docker Hub or GHCR first, then:
@@ -152,7 +152,7 @@ Should show `aiops-monitor  1.0.0  ...`.
 
 ```bash
 sudo docker run -d --name aiops \
-  -p 9000:9000 \
+  -p 5050:5050 \
   -v /home/vagrant/.vagrant.d:/home/aiops/.vagrant.d:ro \
   -v /home/vagrant/.ssh:/home/aiops/.ssh:ro \
   --restart unless-stopped \
@@ -163,7 +163,7 @@ Confirm it's running:
 
 ```bash
 sudo docker ps
-sudo docker logs aiops    # should show "Uvicorn running on http://0.0.0.0:9000"
+sudo docker logs aiops    # should show "Uvicorn running on http://0.0.0.0:5050"
 ```
 
 ---
@@ -171,14 +171,14 @@ sudo docker logs aiops    # should show "Uvicorn running on http://0.0.0.0:9000"
 ## 8. Open it
 
 ```
-http://localhost:9000/hub.html
+http://localhost:5050/hub.html
 ```
 
 On a remote host, forward the port:
 
 ```bash
-ssh -L 9000:localhost:9000 user@host
-# then open http://localhost:9000/hub.html from your laptop
+ssh -L 5050:localhost:5050 user@host
+# then open http://localhost:5050/hub.html from your laptop
 ```
 
 ---
@@ -188,8 +188,8 @@ ssh -L 9000:localhost:9000 user@host
 ```bash
 sudo yum install -y docker-ce docker-ce-cli containerd.io && \
 sudo systemctl enable --now docker && \
-sudo docker load -i aiops-monitor-1.0.0-port9000-multi.tar && \
-sudo docker run -d --name aiops -p 9000:9000 \
+sudo docker load -i aiops-monitor-1.0.0-multi.tar && \
+sudo docker run -d --name aiops -p 5050:5050 \
     -v /home/vagrant/.vagrant.d:/home/aiops/.vagrant.d:ro \
     -v /home/vagrant/.ssh:/home/aiops/.ssh:ro \
     --restart unless-stopped \

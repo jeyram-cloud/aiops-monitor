@@ -4,7 +4,7 @@ After publishing, your friend does **only**:
 
 ```bash
 docker pull ghcr.io/jeyram-cloud/aiops-monitor:1.0.0
-docker run -d --name aiops -p 9000:9000 \
+docker run -d --name aiops -p 5050:5050 \
   -v ~/.vagrant.d:/home/aiops/.vagrant.d:ro \
   -v ~/.ssh:/home/aiops/.ssh:ro \
   --restart unless-stopped \
@@ -83,14 +83,14 @@ gh api -X PATCH \
 
 ```bash
 docker pull ghcr.io/jeyram-cloud/aiops-monitor:1.0.0
-docker run -d --name aiops -p 9000:9000 \
+docker run -d --name aiops -p 5050:5050 \
   -v ~/.vagrant.d:/home/aiops/.vagrant.d:ro \
   -v ~/.ssh:/home/aiops/.ssh:ro \
   --restart unless-stopped \
   ghcr.io/jeyram-cloud/aiops-monitor:1.0.0
 ```
 
-And opens `http://localhost:9000/hub.html`. Done.
+And opens `http://localhost:5050/hub.html`. Done.
 
 ---
 

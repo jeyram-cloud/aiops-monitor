@@ -2,7 +2,7 @@
 
 **Target OS:** RHEL 9 / AlmaLinux 9 / Rocky Linux 9 / CentOS Stream 9 / Fedora.
 **Tested on:** AlmaLinux 9.7 (aarch64).
-**Dashboard port:** 9000 (host) → 9000 (container).
+**Dashboard port:** 5050 (host) → 5050 (container).
 
 ---
 
@@ -65,7 +65,7 @@ The dot `.` at the end is the PATH argument Docker needs.
 ## Step 5 — Run the container
 
 ```bash
-sudo docker run -d --name aiops -p 9000:9000 \
+sudo docker run -d --name aiops -p 5050:5050 \
   -v /home/vagrant/.vagrant.d:/home/aiops/.vagrant.d:ro \
   -v /home/vagrant/.ssh:/home/aiops/.ssh:ro \
   --restart unless-stopped \
@@ -76,14 +76,14 @@ sudo docker run -d --name aiops -p 9000:9000 \
 
 ```bash
 sudo docker ps | grep aiops           # → Up X seconds (healthy)
-sudo docker logs --tail 5 aiops       # → "Uvicorn running on http://0.0.0.0:9000"
-curl -s -o /dev/null -w "%{http_code}\n" http://localhost:9000/hub.html   # → 200
+sudo docker logs --tail 5 aiops       # → "Uvicorn running on http://0.0.0.0:5050"
+curl -s -o /dev/null -w "%{http_code}\n" http://localhost:5050/hub.html   # → 200
 ```
 
 ## Step 7 — Open in browser
 
 ```
-http://localhost:9000/hub.html
+http://localhost:5050/hub.html
 ```
 
 ---
@@ -93,7 +93,7 @@ http://localhost:9000/hub.html
 If you've made the container public on GitHub Container Registry:
 
 ```bash
-docker run -d --name aiops -p 9000:9000 \
+docker run -d --name aiops -p 5050:5050 \
   -v /home/vagrant/.vagrant.d:/home/aiops/.vagrant.d:ro \
   -v /home/vagrant/.ssh:/home/aiops/.ssh:ro \
   --restart unless-stopped \
@@ -112,5 +112,5 @@ That single command is the goal — Steps 1-3 only if you don't already have Doc
 | `Unable to find image 'aiops-monitor:1.0.0' locally` | Step 4 — image not built: run the `docker buildx build` line above |
 | `permission denied while trying to connect to the Docker daemon socket` | Step 3 — group membership, or prefix every docker command with `sudo` |
 | `docker buildx build` says "requires 1 argument" | Step 4 — the trailing `.` (PATH) was missing |
-| Port 9000 already in use on host | Edit `-p 9000:9000` to `-p 9090:9000` (or any free port) |
+| Port 5050 already in use on host | Edit `-p 5050:5050` to `-p 5090:5050` (or any free port) |
 | Container starts but `/hub.html` returns 404 | `sudo docker logs aiops` — usually a Python import error |
