@@ -1,0 +1,14 @@
+# Fallback /etc/hosts baked into the aiops-monitor image at build time.
+#
+# When you use docker-compose, this file is overridden at runtime by a bind
+# mount of the Linux host's real /etc/hosts (see docker-compose.yml).  When
+# you use plain `docker run`, this placeholder is the only /etc/hosts the
+# dashboard's /api/host-info endpoint will see.  Edit this file or add a
+# real entry like:
+#
+#   192.168.22.130 my-linux-host
+#
+# so the hub's Oracle / pgAdmin link auto-detection has something to find.
+##
+127.0.0.1       localhost
+::1             localhost

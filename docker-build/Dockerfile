@@ -46,13 +46,14 @@ COPY --chown=aiops:aiops main.py   ./main.py
 COPY --chown=aiops:aiops requirements.txt ./requirements.txt
 COPY --chown=aiops:aiops patroni-cluster ./patroni-cluster
 
-# Bake a fallback copy of the build-time /etc/hosts so single-container
-# `docker run` users (without the compose volume mount) still get a usable
-# host IP for the hub's Oracle / pgAdmin link generation.
+# Bake a fallback copy of /etc/hosts so single-container `docker run` users
+# (without the compose volume mount) still have a placeholder file under
+# /opt/aiops-monitor/etc/hosts for the hub's IP detection.  When using
+# docker-compose the file is overridden by a bind mount of the Linux host's
+# real /etc/hosts at runtime.
 COPY --chown=aiops:aiops etc/hosts ./etc/hosts
 
 RUN chmod +x ./bin/aiops-monitor ./bin/aiops-patroni-up ./bin/aiops-patroni-down
-RUN mkdir -p ./etc && ( [ -f /etc/hosts ] && cp /etc/hosts ./etc/hosts || true ) && chown -R aiops:aiops ./etc
 
 ENV PATH="/opt/aiops-monitor/venv/bin:/opt/aiops-monitor/bin:$PATH" \
     PYTHONUNBUFFERED=1 \
