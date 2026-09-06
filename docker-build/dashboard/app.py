@@ -245,21 +245,11 @@ async def api_host_info() -> dict:
             continue
 
     # --- 2. Enumerate container's network interfaces -----------------------
-    try:
-        import netifaces  # type: ignore
-        for iface in netifaces.interfaces():
-            addrs = netifaces.ifaddresses(iface).get(netifaces.AF_INET, [])
-            for a in addrs:
-                ip_str = a.get("addr", "")
-                try:
-                    if ipaddress.ip_address(ip_str).is_loopback:
-                        continue
-                except ValueError:
-                    continue
-                candidates.append((f"netifaces:{iface}", ip_str, ""))
-    except Exception:
-        # netifaces may not be installed; fall back to hostname/IP resolution
-        pass
+    # We deliberately avoid the 'netifaces' package here because it requires
+    # compiling a C extension against system headers (stdlib.h, etc.) that are
+    # not present in python:3.11-slim.  A UDP-socket trick (step 3) is good
+    # enough: it returns the source IP the kernel would use to reach an
+    # external host, which is the primary non-loopback IPv4 of the container.
 
     # --- 3. Last-resort: socket trick -------------------------------------
     try:

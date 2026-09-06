@@ -30,8 +30,8 @@ The container stack exposes:
    into the dashboard container at `/etc/hosts:ro`. The API reads the first
    non-loopback IPv4 entry (e.g. `192.168.22.130 myhost`).
 2. **Fallback (compose):** if `/etc/hosts` doesn't list a usable IP, the API
-   enumerates the container's network interfaces via `netifaces` and picks the
-   first non-loopback IPv4.
+   asks the kernel which source IP it would use to reach `8.8.8.8` (UDP
+   socket trick — no extra dependencies, works inside any container).
 3. **Fallback (single container):** for plain `docker run`, the build bakes a
    copy of `/etc/hosts` at image build time, used as a secondary fallback.
 4. **Last resort:** `window.location.hostname` — whatever IP the browser used.
