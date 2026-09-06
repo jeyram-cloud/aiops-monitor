@@ -492,6 +492,9 @@
                 <span class="pill">🐘 PostgreSQL 16 / Patroni</span>
                 <span class="pill">🗄️ Redis Cluster</span>
                 <span class="pill">🧠 AI-Assisted ops</span>
+                <span class="pill" id="hub-host-pill" title="All service links below open against this host">
+                    🌐 <span id="hub-host-label">detecting host…</span>
+                </span>
             </div>
         </section>
 
@@ -784,6 +787,15 @@
                     if (key === 'pgadmin') label.textContent = `${hostname}:5051 · pgAdmin web`;
                 }
             });
+
+            // Show the Linux-machine host the hub is being served from, so the
+            // user can see exactly which IP / DNS name the Oracle & pgAdmin
+            // links above were rewritten to.
+            const hostLabel = document.getElementById('hub-host-label');
+            if (hostLabel) {
+                const port = window.location.port || '5050';
+                hostLabel.textContent = `${hostname}:${port}`;
+            }
         })();
     </script>
 </body>
