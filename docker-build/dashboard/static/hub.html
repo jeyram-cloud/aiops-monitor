@@ -409,13 +409,13 @@
             <span class="caret"></span>
         </button>
         <div class="tech-fab-menu" role="menu">
-            <a data-tech="oracle-monitor" href="http://localhost:4001/?container=free23c" target="_blank" rel="noopener">
+            <a data-tech="oracle-monitor" data-link-host="oracle" href="http://localhost:4001/?container=free23c" target="_blank" rel="noopener">
                 <span class="ti-icon"><img alt="Oracle"   src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/oracle.svg"></span>
-                <span class="ti-meta"><span>Oracle Monitor</span><small>localhost:4001 · AWR / SQL</small></span>
+                <span class="ti-meta"><span>Oracle Monitor</span><small data-link-label="oracle">localhost:4001 · AWR / SQL</small></span>
             </a>
-            <a data-tech="pg-monitor" href="/postgres.html">
+            <a data-tech="pg-monitor" data-link-host="pgadmin" href="/postgres.html">
                 <span class="ti-icon"><img alt="PostgreSQL" src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/postgresql.svg"></span>
-                <span class="ti-meta"><span>PostgreSQL Console</span><small>127.0.0.1:5050 · postgres.html</small></span>
+                <span class="ti-meta"><span>PostgreSQL Console</span><small data-link-label="pgadmin">127.0.0.1:5051 · pgAdmin web</small></span>
             </a>
             <a data-tech="mysql" href="/hub.html#mysql">
                 <span class="ti-icon"><img alt="MySQL"   src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/mysql.svg"></span>
@@ -501,7 +501,7 @@
         <section class="hub-grid">
 
             <!-- Oracle -->
-            <a class="tech-card" data-status="live" style="--accent-color:#F80000;"
+            <a class="tech-card" data-status="live" style="--accent-color:#F80000;" data-link-host="oracle"
                href="http://localhost:4001/?container=free23c" target="_blank" rel="noopener">
                 <div class="tech-card-head">
                     <div class="tech-card-icon"><img alt="Oracle" src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/oracle.svg"></div>
@@ -525,7 +525,7 @@
             </a>
 
             <!-- PostgreSQL -->
-            <a class="tech-card" data-status="live" style="--accent-color:#336791;"
+            <a class="tech-card" data-status="live" style="--accent-color:#336791;" data-link-host="pgadmin"
                href="/postgres.html">
                 <div class="tech-card-head">
                     <div class="tech-card-icon"><img alt="PostgreSQL" src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/postgresql.svg"></div>
@@ -742,6 +742,49 @@
                 sb.classList.toggle('visible', window.scrollY > 320);
             });
         }
+
+        /* ============================================================
+         *  Host-agnostic service links
+         *
+         *  Hub cards / FAB links were originally hard-coded to
+         *  http://127.0.0.1:5050 and http://localhost:4001.  That only
+         *  works when the browser runs on the Docker host.  When the hub
+         *  is reached via a LAN/Vagrant IP (e.g. http://192.168.22.130:5050/hub.html)
+         *  those 127.0.0.1 / localhost URLs resolve to the *browser's* own
+         *  loopback and the Oracle/pgAdmin tabs break.
+         *
+         *  Rewrite the [data-link-host] anchors so they always target the
+         *  same host:port the user used to reach the hub.
+         * ============================================================ */
+        (function () {
+            const proto    = window.location.protocol;             // http: or https:
+            const hostname = window.location.hostname;             // 127.0.0.1, 192.168.22.130, …
+            const ports = {
+                oracle:  '4001',
+                pgadmin: '5051',
+            };
+            document.querySelectorAll('[data-link-host]').forEach(a => {
+                const key = a.dataset.linkHost;
+                const port = ports[key];
+                if (!port) return;
+
+                if (key === 'pgadmin') {
+                    // pgAdmin opens at root of its own port.
+                    a.href = `${proto}//${hostname}:${port}/`;
+                } else {
+                    // Oracle ORDS — preserve any existing query string (e.g. ?container=free23c)
+                    const u = new URL(a.getAttribute('href'), window.location.href);
+                    a.href = `${proto}//${hostname}:${port}${u.pathname}${u.search}`;
+                }
+
+                // Update the visible "localhost:4001" / "127.0.0.1:5051" label.
+                const label = a.querySelector('[data-link-label="' + key + '"]');
+                if (label) {
+                    if (key === 'oracle')  label.textContent = `${hostname}:4001 · AWR / SQL`;
+                    if (key === 'pgadmin') label.textContent = `${hostname}:5051 · pgAdmin web`;
+                }
+            });
+        })();
     </script>
 </body>
 </html>

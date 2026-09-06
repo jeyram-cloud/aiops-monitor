@@ -8,14 +8,21 @@ and **Linux** (x86_64 + aarch64) — one image, one command.
 
 The container stack exposes:
 
-| Service               | URL                                               | Purpose                                  |
+| Service               | URL pattern (works from any host)                | Purpose                                  |
 |-----------------------|---------------------------------------------------|------------------------------------------|
-| **DBMON Console**     | http://127.0.0.1:5050/hub.html                    | Hub / landing page (PostgreSQL, Oracle…) |
-| **PostgreSQL page**   | http://127.0.0.1:5050/postgres.html               | Patroni HA monitor / pgBadger / etc.     |
-| **pgAdmin 4**         | http://127.0.0.1:5051                             | PostgreSQL web SQL console               |
-| **Oracle 23c Free**   | http://localhost:4001/?container=free23c          | ORDS / SQL Developer Web                 |
-| **Oracle TNS**        | `localhost:1521` (service `FREE`)                 | Direct Oracle client (SQL*Plus, JDBC)    |
-| **Ollama LLM**        | http://127.0.0.1:11434 (optional)                 | Offline LLM for SQL tuning advice        |
+| **DBMON Console**     | `http://<host>:5050/hub.html`                    | Hub / landing page (PostgreSQL, Oracle…) |
+| **PostgreSQL page**   | `http://<host>:5050/postgres.html`               | Patroni HA monitor / pgBadger / etc.     |
+| **pgAdmin 4**         | `http://<host>:5051`                             | PostgreSQL web SQL console               |
+| **Oracle 23c Free**   | `http://<host>:4001/?container=free23c`          | ORDS / SQL Developer Web                 |
+| **Oracle TNS**        | `<host>:1521` (service `FREE`)                 | Direct Oracle client (SQL*Plus, JDBC)    |
+| **Ollama LLM**        | `http://<host>:11434` (optional)                 | Offline LLM for SQL tuning advice        |
+
+> `<host>` is whatever hostname / IP you used to reach the hub — `127.0.0.1`,
+> `localhost`, your Vagrant IP (`192.168.22.130`), a LAN IP, or a public DNS
+> name. The hub page automatically rewrites the Oracle / pgAdmin links so
+> they follow the same host. So `http://192.168.22.130:5050/hub.html`,
+> `http://my-vm.local:5050/hub.html`, and `http://127.0.0.1:5050/hub.html`
+> all work the same way.
 
 ---
 
@@ -25,13 +32,19 @@ The container stack exposes:
 docker compose up -d
 ```
 
-Wait ~30 s for Oracle 23c to initialise, then open:
+Wait ~30 s for Oracle 23c to initialise, then open from any machine that can
+reach the Docker host:
 
-> http://127.0.0.1:5050/hub.html
+> http://&lt;docker-host&gt;:5050/hub.html
 
-From the hub, click **PostgreSQL** (opens `postgres.html` on port 5050) or
-**Oracle Database** (opens ORDS on port 4001). pgAdmin 4 is exposed separately on
-**http://127.0.0.1:5051** (login `admin@aiops.local` / `aiopsadmin`).
+For example, from the Docker host itself use `http://127.0.0.1:5050/hub.html`,
+or from another machine on the same network use the host's IP
+(e.g. `http://192.168.22.130:5050/hub.html`).
+
+From the hub, click **PostgreSQL** (opens `postgres.html` on the same port) or
+**Oracle Database** (opens ORDS on port 4001 of the same host). pgAdmin 4 is
+exposed separately on port **5051** of the same host
+(login `admin@aiops.local` / `aiopsadmin`).
 
 Default Oracle credentials baked into the compose stack:
 `system / aiopsoracle` and `aiops / aiopsoracle` (app user, pluggable `FREEPDB1`).
