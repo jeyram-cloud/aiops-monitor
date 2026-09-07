@@ -8,10 +8,11 @@ and **Linux** (x86_64 + aarch64) — one image, one command.
 
 The container stack exposes:
 
-| Service           | URL pattern (auto-detected from host `/etc/hosts`) | Purpose                                  |
-|-------------------|---------------------------------------------------|------------------------------------------|
-| **DBMON Console** | `http://<host>:5050/hub.html`                    | Hub / landing page (PostgreSQL, Oracle…) |
+| Service             | URL pattern (auto-detected from host `/etc/hosts`) | Purpose                                  |
+|---------------------|---------------------------------------------------|------------------------------------------|
+| **DBMON Console**   | `http://<host>:5050/hub.html`                    | Hub / landing page (PostgreSQL, MongoDB…) |
 | **PostgreSQL page** | `http://<host>:5050/postgres.html`               | Patroni HA monitor / pgBadger / etc.     |
+| **MongoDB dashboards** *(external)* | `http://<host>:5055/dashboards/overview` | mongo-exporter → Prometheus → Grafana    |
 
 > `<host>` is the primary non-loopback IPv4 entry from **the Linux machine's
 > `/etc/hosts`** — the same machine Docker is installed on. The dashboard reads
@@ -21,9 +22,11 @@ The container stack exposes:
 > hub page so you can confirm which IP was used.
 
 > **Note:** This image ships **only the dashboard** by default. The hub shows
-> cards for Oracle, pgAdmin, etc. as informational placeholders; if you need
-> them running too, see [`PUBLISH.md`](PUBLISH.md) for the sidecar compose
-> snippet or enable the corresponding service in `docker-compose.yml`.
+> cards for Oracle, MongoDB dashboards, etc. as informational placeholders
+> unless you run them on the matching port. The MongoDB card links to
+> `http://<host>:5055/dashboards/overview`, so start your mongo-exporter /
+> Prometheus / Grafana stack on the Linux machine (or another container
+> reachable at `<host>:5055`) and the link will open the right page.
 
 ### How the Linux host IP is detected
 

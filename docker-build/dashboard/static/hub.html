@@ -421,9 +421,9 @@
                 <span class="ti-icon"><img alt="MySQL"   src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/mysql.svg"></span>
                 <span class="ti-meta"><span>MySQL</span><small>monitor page coming</small></span>
             </a>
-            <a data-tech="mongodb" href="/hub.html#mongodb">
+            <a data-tech="mongodb" data-link-host="mongo" href="http://localhost:5055/dashboards/overview" target="_blank" rel="noopener">
                 <span class="ti-icon"><img alt="MongoDB" src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/mongodb.svg"></span>
-                <span class="ti-meta"><span>MongoDB</span><small>monitor page coming</small></span>
+                <span class="ti-meta"><span>MongoDB</span><small data-link-label="mongo">127.0.0.1:5055 · mongo-exporter dashboards</small></span>
             </a>
             <a data-tech="cassandra" href="/hub.html#cassandra">
                 <span class="ti-icon"><img alt="Cassandra" src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/apachecassandra.svg"></span>
@@ -578,8 +578,8 @@
             </a>
 
             <!-- MongoDB -->
-            <a class="tech-card" data-status="coming" style="--accent-color:#13AA52;"
-               href="/hub.html#mongodb" id="mongodb">
+            <a class="tech-card" data-status="live" style="--accent-color:#13AA52;"
+               data-link-host="mongo" href="http://localhost:5055/dashboards/overview" target="_blank" rel="noopener">
                 <div class="tech-card-head">
                     <div class="tech-card-icon"><img alt="MongoDB" src="https://cdn.jsdelivr.net/npm/simple-icons@13/icons/mongodb.svg"></div>
                     <div class="tech-card-titles">
@@ -588,7 +588,7 @@
                     </div>
                 </div>
                 <div class="tech-card-desc">
-                    Planned: collection browser, currentOp, profiler, replication lag, balancer status, serverStatus metrics, and slow-query analytics.
+                    mongo-exporter → Prometheus → Grafana. Collection browser, currentOp, profiler, replication lag, balancer status, serverStatus metrics, and slow-query analytics.
                 </div>
                 <div class="tech-card-meta">
                     <span class="badge">Replica Set</span>
@@ -596,8 +596,8 @@
                     <span class="badge">Sharding</span>
                 </div>
                 <div class="tech-card-foot">
-                    <span><span class="status-dot warn"></span> planned</span>
-                    <span class="open">Notify me →</span>
+                    <span><span class="status-dot"></span> live</span>
+                    <span class="open">Open →</span>
                 </div>
             </a>
 
@@ -788,6 +788,9 @@
             const ports = {
                 oracle:  '4001',
                 pgadmin: '5051',
+                // MongoDB is served on its own port (default 5055, mongo-exporter
+                // + Prometheus + Grafana stack) at /dashboards/overview.
+                mongo:   '5055',
             };
             document.querySelectorAll('[data-link-host]').forEach(a => {
                 const key = a.dataset.linkHost;
@@ -797,6 +800,11 @@
                 if (key === 'pgadmin') {
                     // pgAdmin opens at root of its own port.
                     a.href = `${proto}//${hostname}:${port}/`;
+                } else if (key === 'mongo') {
+                    // MongoDB monitoring (mongo-exporter + Prometheus + Grafana)
+                    // lives at /dashboards/overview on its own port.
+                    const u = new URL(a.getAttribute('href'), window.location.href);
+                    a.href = `${proto}//${hostname}:${port}${u.pathname}${u.search}`;
                 } else {
                     // Oracle ORDS — preserve any existing query string (e.g. ?container=free23c)
                     const u = new URL(a.getAttribute('href'), window.location.href);
@@ -808,6 +816,7 @@
                 if (label) {
                     if (key === 'oracle')  label.textContent = `${hostname}:4001 · AWR / SQL`;
                     if (key === 'pgadmin') label.textContent = `${hostname}:5051 · pgAdmin web`;
+                    if (key === 'mongo')   label.textContent = `${hostname}:5055 · mongo-exporter dashboards`;
                 }
             });
 
